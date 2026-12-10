@@ -21,7 +21,7 @@
 		"typecheck": "bun run --filter './*' typecheck"
 	},
 	"devDependencies": {
-		"@absolutejs/absolute": "^0.20.0-beta.0",
+		"@absolutejs/absolute": "0.20.0-beta.493",
 		"prettier": "3.5.3"
 	}
 }

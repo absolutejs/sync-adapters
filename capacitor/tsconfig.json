@@ -9,5 +9,5 @@
 		"target": "ESNext",
 		"types": ["bun"]
 	},
-	"include": ["src", "tests"]
+	"include": ["changelog/**/*", "src", "tests"]
 }

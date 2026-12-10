@@ -1,0 +1,16 @@
+{
+	"contract": 1,
+	"name": "@absolutejs/sync-capacitor",
+	"releases": [
+		{
+			"changes": [
+				{
+					"kind": "fixed",
+					"summary": "Accepts @absolutejs/sync 4, so an app on the current sync installs one copy of it"
+				}
+			],
+			"date": "2026-12-10",
+			"version": "0.9.6"
+		}
+	]
+}
