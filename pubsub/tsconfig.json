@@ -12,6 +12,6 @@
 		"noUncheckedIndexedAccess": true,
 		"lib": ["DOM", "DOM.Iterable", "ESNext"]
 	},
-	"include": ["src/**/*", "tests/**/*"],
+	"include": ["changelog/**/*", "src/**/*", "tests/**/*"],
 	"exclude": ["node_modules", "dist"]
 }

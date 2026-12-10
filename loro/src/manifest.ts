@@ -1,5 +1,5 @@
 import { defineImplementation, defineManifest } from '@absolutejs/manifest';
-import { Type } from '@sinclair/typebox';
+import { Type } from 'typebox';
 
 /* Adapter package: everything rides the `sync/crdt-adapter` implementation.
  * `loroText` is a ready-made TextCrdtAdapter constant — no options. */

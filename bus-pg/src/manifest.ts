@@ -1,5 +1,5 @@
 import { defineImplementation, defineManifest } from '@absolutejs/manifest';
-import { Type } from '@sinclair/typebox';
+import { Type } from 'typebox';
 import type { PostgresClusterBusOptions } from './index';
 
 /* Adapter package: everything rides the `sync/cluster-bus` implementation.
