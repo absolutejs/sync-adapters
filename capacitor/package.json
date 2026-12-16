@@ -45,7 +45,7 @@
 		"@capacitor-community/sqlite": ">=8.1.1 <9"
 	},
 	"devDependencies": {
-		"@absolutejs/changelog": "^0.10.0",
+		"@absolutejs/changelog": "^0.10.3",
 		"@absolutejs/devices": "0.7.2",
 		"@absolutejs/devices-capacitor": "0.8.2",
 		"@absolutejs/sync": "4.0.0",
