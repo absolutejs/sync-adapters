@@ -1,0 +1,47 @@
+{
+	"contract": 2,
+	"identity": {
+		"name": "@absolutejs/sync-capacitor",
+		"category": "sync",
+		"tagline": "Store synchronized data in SQLite on Capacitor devices",
+		"description": "Transactional Capacitor SQLite local store and native lifecycle adapter for @absolutejs/sync",
+		"docsUrl": "https://github.com/absolutejs/sync-adapters/tree/main/capacitor"
+	},
+	"discovery": {
+		"intents": ["store synchronized data in SQLite on Capacitor devices"],
+		"keywords": ["sync", "capacitor"]
+	},
+	"integration": {
+		"mode": "code-first",
+		"description": "Import @absolutejs/sync-capacitor in application code."
+	},
+	"settings": {
+		"type": "object",
+		"properties": {}
+	},
+	"wiring": [],
+	"requires": {
+		"peers": [
+			{
+				"name": "@absolutejs/devices",
+				"range": ">=0.2.0 <0.4.0 || ^0.7.0"
+			},
+			{
+				"name": "@absolutejs/devices-capacitor",
+				"range": ">=0.3.1 <0.5.0 || ^0.8.0"
+			},
+			{
+				"name": "@absolutejs/sync",
+				"range": ">=2.29.0 <5"
+			},
+			{
+				"name": "@capacitor/core",
+				"range": ">=8 <9"
+			},
+			{
+				"name": "@capacitor-community/sqlite",
+				"range": ">=8.1.1 <9"
+			}
+		]
+	}
+}

@@ -1,6 +1,6 @@
 {
 	"name": "@absolutejs/sync-capacitor",
-	"version": "0.9.6",
+	"version": "0.9.7",
 	"description": "Transactional Capacitor SQLite local store and native lifecycle adapter for @absolutejs/sync",
 	"repository": {
 		"type": "git",
@@ -60,7 +60,13 @@
 			"types": "./dist/index.d.ts",
 			"import": "./dist/index.js",
 			"default": "./dist/index.js"
-		}
+		},
+		"./manifest": {
+			"types": "./manifest.d.mts",
+			"import": "./manifest.mjs",
+			"default": "./manifest.mjs"
+		},
+		"./manifest.json": "./manifest.json"
 	},
 	"files": [
 		"android/src/main/",
@@ -72,7 +78,10 @@
 		"LICENSE",
 		"README.md",
 		"CHANGELOG.md",
-		"changelog.json"
+		"changelog.json",
+		"manifest.json",
+		"manifest.mjs",
+		"manifest.d.mts"
 	],
 	"capacitor": {
 		"android": {
@@ -84,5 +93,8 @@
 	},
 	"dependencies": {
 		"@noble/ciphers": "^2.3.0"
+	},
+	"absolutejs": {
+		"manifestContract": 2
 	}
 }
