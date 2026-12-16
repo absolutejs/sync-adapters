@@ -35,7 +35,7 @@ export const manifest = defineManifest<PostgresClusterBusOptions>()({
 				peers: [
 					{
 						name: 'postgres',
-						range: '^3.0.0',
+						range: '>=3.4.9 <4',
 						reason: 'postgres.js client — publish, LISTEN, and spill fetch ride one Sql instance'
 					}
 				],

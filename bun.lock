@@ -30,7 +30,7 @@
     },
     "bus-pg": {
       "name": "@absolutejs/sync-bus-pg",
-      "version": "0.2.6",
+      "version": "0.2.7",
       "dependencies": {
         "@absolutejs/manifest": "^0.10.0",
         "typebox": "^1.4.8",
@@ -114,7 +114,7 @@
     },
     "redis": {
       "name": "@absolutejs/sync-bus-redis",
-      "version": "0.1.5",
+      "version": "0.1.6",
       "dependencies": {
         "@absolutejs/manifest": "^0.10.0",
         "typebox": "^1.4.8",

@@ -5,6 +5,16 @@
 		{
 			"changes": [
 				{
+					"kind": "changed",
+					"summary": "Declare required bus clients and optional transport settings for Doctor."
+				}
+			],
+			"date": "2026-12-16",
+			"version": "0.1.6"
+		},
+		{
+			"changes": [
+				{
 					"kind": "fixed",
 					"summary": "Accepts @absolutejs/sync 4, so an app on the current sync installs one copy of it"
 				}

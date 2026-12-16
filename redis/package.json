@@ -1,6 +1,6 @@
 {
 	"name": "@absolutejs/sync-bus-redis",
-	"version": "0.1.5",
+	"version": "0.1.6",
 	"description": "Redis pub/sub ClusterBus for @absolutejs/sync — cross-instance fan-out via PUBLISH/SUBSCRIBE. Sibling to @absolutejs/sync-bus-pg; faster fanout, better geo-replication story. Works with any Redis client (ioredis, node-redis, etc.) via a narrow tag-template interface.",
 	"repository": {
 		"type": "git",
@@ -67,7 +67,42 @@
 		"dist"
 	],
 	"absolutejs": {
-		"manifestContract": 2
+		"manifestContract": 2,
+		"doctorWiring": {
+			"contract": 1,
+			"self": [
+				{
+					"path": ".",
+					"name": "createRedisClusterBus",
+					"optionalStrings": [
+						"channel"
+					],
+					"optionalCallbacks": [
+						"onError"
+					],
+					"clients": [
+						"publisher",
+						"subscriber"
+					],
+					"distinctClients": true
+				},
+				{
+					"path": ".",
+					"name": "createRedisChannelBus",
+					"optionalStrings": [
+						"channel"
+					],
+					"optionalCallbacks": [
+						"onError"
+					],
+					"clients": [
+						"publisher",
+						"subscriber"
+					],
+					"distinctClients": true
+				}
+			]
+		}
 	},
 	"dependencies": {
 		"@absolutejs/manifest": "^0.10.0",

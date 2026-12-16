@@ -119,3 +119,11 @@ Returns `ClusterBus & { metrics() }`. Pass to `engine.connectCluster(bus)`.
 
 Apache 2.0. Tier B substrate-adjacent under the
 AbsoluteJS licensing policy — rides `@absolutejs/sync` (BSL Tier A).
+
+## Check configuration
+
+Run `absolute doctor --sync-bus-redis` with Doctor 0.17. Supply a publisher
+and a dedicated subscriber. Doctor checks literal options and can spot
+a single connection passed as both arguments. It cannot tell whether
+different wrappers share the same underlying connection. Use the cluster
+factory with engine.connectCluster and the channel factory for messaging.

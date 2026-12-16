@@ -105,3 +105,10 @@ For workloads where messages stay small (the common case), the spill table never
 ## License
 
 Apache License 2.0. See [LICENSE](./LICENSE).
+
+## Check configuration
+
+Run `absolute doctor --sync-bus-pg` with Doctor 0.17. Supply a postgres.js
+client as sql. Doctor checks the driver version, channel, spill strategy
+and listener health intervals offline. Use createPostgresClusterBus for
+engine.connectCluster. The channel bus implements the messaging contract.

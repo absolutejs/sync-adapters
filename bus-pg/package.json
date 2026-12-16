@@ -1,6 +1,6 @@
 {
 	"name": "@absolutejs/sync-bus-pg",
-	"version": "0.2.6",
+	"version": "0.2.7",
 	"description": "Typed Postgres LISTEN/NOTIFY channel and @absolutejs/sync cluster bus — horizontal scale without standing up Redis",
 	"repository": {
 		"type": "git",
@@ -68,7 +68,38 @@
 		"dist"
 	],
 	"absolutejs": {
-		"manifestContract": 2
+		"manifestContract": 2,
+		"doctorWiring": {
+			"contract": 1,
+			"self": [
+				{
+					"path": ".",
+					"name": "createPostgresClusterBus",
+					"optionalStrings": [
+						"channel"
+					],
+					"optionalCallbacks": [
+						"onError"
+					],
+					"clients": [
+						"sql"
+					]
+				},
+				{
+					"path": ".",
+					"name": "createPostgresChannelBus",
+					"optionalStrings": [
+						"channel"
+					],
+					"optionalCallbacks": [
+						"onError"
+					],
+					"clients": [
+						"sql"
+					]
+				}
+			]
+		}
 	},
 	"dependencies": {
 		"@absolutejs/manifest": "^0.10.0",
