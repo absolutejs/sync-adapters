@@ -6,6 +6,16 @@
 			"changes": [
 				{
 					"kind": "changed",
+					"summary": "Retry concurrent spill table creation and allow recovery after startup errors."
+				}
+			],
+			"date": "2026-12-16",
+			"version": "0.2.8"
+		},
+		{
+			"changes": [
+				{
+					"kind": "changed",
 					"summary": "Declare required bus clients and optional transport settings for Doctor."
 				}
 			],

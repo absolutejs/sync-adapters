@@ -363,11 +363,27 @@ const createPostgresBus = <Message>(
 	};
 
 	// Lazily ensure the spill table exists on first publish/subscribe that
-	// might need it. Concurrent calls are safe (`create table if not exists`).
+	// might need it. IF NOT EXISTS alone can race another backend inserting
+	// the relation or its row type. Retry once with a fresh statement snapshot
+	// after the competing transaction committed. Never swallow the second error.
 	let spillReady: Promise<void> | undefined;
 	const ensureSpill = (): Promise<void> => {
 		if (spillReady !== undefined) return spillReady;
-		spillReady = sql.unsafe(SPILL_TABLE_DDL).then(() => undefined);
+		spillReady = sql
+			.unsafe(SPILL_TABLE_DDL)
+			.catch((error: unknown) => {
+				const code =
+					error && typeof error === 'object' && 'code' in error
+						? error.code
+						: undefined;
+				if (code !== '23505' && code !== '42P07') throw error;
+				return sql.unsafe(SPILL_TABLE_DDL);
+			})
+			.then(() => undefined)
+			.catch((error: unknown) => {
+				spillReady = undefined;
+				throw error;
+			});
 
 		return spillReady;
 	};

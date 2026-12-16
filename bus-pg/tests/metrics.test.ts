@@ -287,3 +287,32 @@ describe('PostgresClusterBus.metrics() — 0.1.2', () => {
 		expect(bus.metrics().published).toBe(0);
 	});
 });
+
+test('concurrent schema creation retries once and a failed initialization can recover', async () => {
+	let calls = 0;
+	const sql = {
+		unsafe: async () => {
+			calls++;
+			if (calls <= 2)
+				throw Object.assign(new Error('race'), { code: '23505' });
+			if (calls === 3)
+				throw Object.assign(new Error('permissions'), {
+					code: '42501'
+				});
+		},
+		listen: async () => ({ unlisten: async () => {} })
+	};
+	const bus = createPostgresClusterBus({
+		sql: sql as unknown as Parameters<
+			typeof createPostgresClusterBus
+		>[0]['sql'],
+		onError: () => {}
+	});
+	await expect(bus.subscribe(() => {})).rejects.toThrow('race');
+	expect(calls).toBe(2);
+	await expect(bus.subscribe(() => {})).rejects.toThrow('permissions');
+	expect(calls).toBe(3);
+	const stop = await bus.subscribe(() => {});
+	await stop();
+	expect(calls).toBe(4);
+});
