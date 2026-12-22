@@ -31,7 +31,8 @@
 	"scripts": {
 		"check:package": "bun run typecheck && bun run test && bun run build && absolute-changelog check",
 		"build": "rm -rf dist && bun build src/index.ts src/manifest.ts --outdir dist --sourcemap --target=bun --external @absolutejs/sync --external '@absolutejs/sync/*' --external postgres && tsc --project tsconfig.build.json && absolute-manifest emit",
-		"test": "bun test",
+		"test": "bun test tests/envelopeRoundtrip.test.ts tests/healthUnit.test.ts tests/manifest-typebox.test.ts tests/metrics.test.ts",
+		"test:integration": "bun test tests/crossInstanceResume.test.ts tests/health.test.ts tests/postgresClusterBus.test.ts",
 		"typecheck": "tsc --noEmit",
 		"format": "prettier --write \"./**/*.{ts,json,md}\"",
 		"release": "bun run format && bun run build && bun publish",
