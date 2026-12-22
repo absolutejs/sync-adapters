@@ -29,6 +29,11 @@
  */
 import { randomUUID } from 'node:crypto';
 import type { ClusterBus, ClusterMessage } from '@absolutejs/sync/engine';
+import {
+	recordSyncFailure,
+	recordSyncProblem,
+	recordSyncSuccess
+} from '@absolutejs/sync/health';
 import type { Sql } from 'postgres';
 
 /** Maximum bytes the inline NOTIFY payload may carry. Default is conservative;
@@ -206,8 +211,13 @@ export type PostgresChannelBus<Message> = ChannelBus<Message> & {
  * await engine.connectCluster(bus);
  * ```
  */
+/* Recorded for `sync_bus` in @absolutejs/sync/health: subscribing, the
+ * listener's self-probe, received messages and vacuum. A cluster bus's
+ * publishes are recorded by the engine that calls them; a channel bus has no
+ * engine around it, so it records its own. */
 const createPostgresBus = <Message>(
-	options: PostgresClusterBusOptions
+	options: PostgresClusterBusOptions,
+	recordPublish: boolean
 ): PostgresChannelBus<Message> => {
 	const channel = options.channel ?? 'absolutejs_sync_cluster';
 	const spillMode = options.spill ?? 'overflow';
@@ -278,8 +288,14 @@ const createPostgresBus = <Message>(
 		listener.state = 'connected';
 		listenerFailureReported = false;
 	};
-	const recordProbeResult = (succeeded: boolean) => {
+	const recordProbeResult = (succeeded: boolean, error?: unknown) => {
 		const now = Date.now();
+		if (succeeded) recordSyncSuccess('bus', 'pg.listener');
+		// Sending the probe failed: say why.
+		else if (error !== undefined)
+			recordSyncFailure('bus', 'pg.listener', error);
+		// Our own notification never came back on LISTEN.
+		else recordSyncProblem('bus', 'pg.listener', 'timeout');
 		if (succeeded) {
 			listener.lastProbeSucceededAt = now;
 			listener.probeSuccesses += 1;
@@ -327,7 +343,7 @@ const createPostgresBus = <Message>(
 		} catch (error) {
 			settle?.(false);
 			if (listener.activeSubscriptions > 0) {
-				recordProbeResult(false);
+				recordProbeResult(false, error);
 				if (!listenerFailureReported) onError(error);
 			}
 
@@ -413,6 +429,7 @@ const createPostgresBus = <Message>(
 				await sql`select pg_notify(${channel}, ${inline})`;
 				counters.publishedInline += 1;
 				counters.published += 1;
+				if (recordPublish) recordSyncSuccess('bus', 'pg.publish');
 
 				return;
 			}
@@ -436,8 +453,10 @@ const createPostgresBus = <Message>(
 			await sql`select pg_notify(${channel}, ${JSON.stringify(envelope)})`;
 			counters.publishedSpilled += 1;
 			counters.published += 1;
+			if (recordPublish) recordSyncSuccess('bus', 'pg.publish');
 		} catch (error) {
 			counters.publishErrors += 1;
+			if (recordPublish) recordSyncFailure('bus', 'pg.publish', error);
 			throw error;
 		}
 	};
@@ -448,6 +467,16 @@ const createPostgresBus = <Message>(
 		listener.activeSubscriptions += 1;
 		listener.state = 'connecting';
 		let connectionConfirmations = 0;
+		// The message arrived but couldn't be applied here: recorded apart from
+		// the bus itself failing.
+		const deliver = (message: Message) => {
+			try {
+				onMessage(message);
+			} catch (error) {
+				recordSyncFailure('bus', 'pg.deliver', error);
+				onError(error);
+			}
+		};
 		// No-spill channels never query the spill table, so keep their startup
 		// DDL-free. Other modes prepare the table before LISTEN so the first
 		// oversized notification cannot race schema creation on a receiver.
@@ -457,6 +486,7 @@ const createPostgresBus = <Message>(
 			listener.activeSubscriptions -= 1;
 			listener.state =
 				listener.activeSubscriptions === 0 ? 'idle' : listener.state;
+			recordSyncFailure('bus', 'pg.subscribe', error);
 			onError(error);
 			throw error;
 		}
@@ -480,7 +510,8 @@ const createPostgresBus = <Message>(
 							}
 							if (envelope.kind === 'inline') {
 								counters.received += 1;
-								onMessage(envelope.message);
+								recordSyncSuccess('bus', 'pg.receive');
+								deliver(envelope.message);
 
 								return;
 							}
@@ -494,6 +525,13 @@ const createPostgresBus = <Message>(
 							const row = rows[0];
 							if (row === undefined) {
 								counters.spillFetchFailed += 1;
+								// Vacuumed before this peer read it, or never
+								// written where this peer reads.
+								recordSyncProblem(
+									'bus',
+									'pg.receive',
+									'expired'
+								);
 								onError(
 									new Error(
 										`[sync-bus-pg] spill row ${envelope.id} not found`
@@ -504,6 +542,7 @@ const createPostgresBus = <Message>(
 							}
 							counters.spillFetched += 1;
 							counters.received += 1;
+							recordSyncSuccess('bus', 'pg.receive');
 							// postgres-js returns jsonb columns as text by default — only
 							// some configurations auto-parse to objects. Normalize both
 							// shapes so a future driver/version change can't break us
@@ -512,9 +551,18 @@ const createPostgresBus = <Message>(
 								typeof row.message === 'string'
 									? (JSON.parse(row.message) as Message)
 									: row.message;
-							onMessage(parsed);
+							deliver(parsed);
 							// Intentionally NOT deleting here — see `vacuum()` below.
 						} catch (error) {
+							// A payload this bus can't read, or the spill row
+							// couldn't be fetched.
+							if (error instanceof SyntaxError)
+								recordSyncProblem(
+									'bus',
+									'pg.receive',
+									'invalid'
+								);
+							else recordSyncFailure('bus', 'pg.receive', error);
 							onError(error);
 						}
 					})();
@@ -528,9 +576,11 @@ const createPostgresBus = <Message>(
 			listener.activeSubscriptions -= 1;
 			listener.state =
 				listener.activeSubscriptions === 0 ? 'idle' : listener.state;
+			recordSyncFailure('bus', 'pg.subscribe', error);
 			onError(error);
 			throw error;
 		}
+		recordSyncSuccess('bus', 'pg.subscribe');
 		startListenerMonitor();
 
 		let subscribed = true;
@@ -550,12 +600,19 @@ const createPostgresBus = <Message>(
 	};
 
 	const vacuum = async (olderThanMs = 60_000): Promise<number> => {
-		await ensureSpill();
-		const result = await sql<{ id: string }[]>`
-			delete from sync_cluster_spill
-			where created_at < now() - (${olderThanMs} || ' milliseconds')::interval
-			returning id
-		`;
+		let result: { id: string }[];
+		try {
+			await ensureSpill();
+			result = await sql<{ id: string }[]>`
+				delete from sync_cluster_spill
+				where created_at < now() - (${olderThanMs} || ' milliseconds')::interval
+				returning id
+			`;
+		} catch (error) {
+			recordSyncFailure('bus', 'pg.vacuum', error);
+			throw error;
+		}
+		recordSyncSuccess('bus', 'pg.vacuum');
 		counters.spillVacuumed += result.length;
 
 		return result.length;
@@ -579,8 +636,8 @@ const createPostgresBus = <Message>(
  * is still a wake-up signal, so durable work belongs in `@absolutejs/queue`. */
 export const createPostgresChannelBus = <Message>(
 	options: PostgresClusterBusOptions
-): PostgresChannelBus<Message> => createPostgresBus<Message>(options);
+): PostgresChannelBus<Message> => createPostgresBus<Message>(options, true);
 
 export const createPostgresClusterBus = (
 	options: PostgresClusterBusOptions
-): PostgresClusterBus => createPostgresBus<ClusterMessage>(options);
+): PostgresClusterBus => createPostgresBus<ClusterMessage>(options, false);

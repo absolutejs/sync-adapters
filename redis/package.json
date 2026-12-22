@@ -1,6 +1,6 @@
 {
 	"name": "@absolutejs/sync-bus-redis",
-	"version": "0.1.6",
+	"version": "0.2.0",
 	"description": "Redis pub/sub ClusterBus for @absolutejs/sync — cross-instance fan-out via PUBLISH/SUBSCRIBE. Sibling to @absolutejs/sync-bus-pg; faster fanout, better geo-replication story. Works with any Redis client (ioredis, node-redis, etc.) via a narrow tag-template interface.",
 	"repository": {
 		"type": "git",
@@ -30,7 +30,8 @@
 		"multi-region"
 	],
 	"scripts": {
-		"build": "rm -rf dist && bun build src/index.ts src/manifest.ts --outdir dist --sourcemap --target=bun --external @absolutejs/sync && tsc --project tsconfig.build.json && absolute-manifest emit",
+		"check:package": "bun run typecheck && bun run test && bun run build && absolute-changelog check",
+		"build": "rm -rf dist && bun build src/index.ts src/manifest.ts --outdir dist --sourcemap --target=bun --external @absolutejs/sync --external '@absolutejs/sync/*' && tsc --project tsconfig.build.json && absolute-manifest emit",
 		"test": "bun test",
 		"typecheck": "tsc --noEmit",
 		"format": "prettier --write \"./**/*.{ts,json,md}\"",
@@ -38,11 +39,11 @@
 		"prepublishOnly": "bunx absolute-changelog check"
 	},
 	"peerDependencies": {
-		"@absolutejs/sync": ">=2.11.0 <5"
+		"@absolutejs/sync": ">=4.4.0 <5"
 	},
 	"devDependencies": {
 		"@absolutejs/changelog": "^0.10.0",
-		"@absolutejs/sync": "4.0.0",
+		"@absolutejs/sync": "4.4.1",
 		"@types/bun": "1.3.14",
 		"prettier": "3.5.3",
 		"typescript": "5.8.3"

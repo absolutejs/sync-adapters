@@ -48,7 +48,7 @@
 		"@absolutejs/changelog": "^0.10.3",
 		"@absolutejs/devices": "0.7.2",
 		"@absolutejs/devices-capacitor": "0.8.2",
-		"@absolutejs/sync": "4.0.0",
+		"@absolutejs/sync": "4.4.1",
 		"@capacitor/core": "8.5.0",
 		"@capacitor-community/sqlite": "8.1.1",
 		"@types/bun": "1.3.14",

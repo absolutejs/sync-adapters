@@ -45,6 +45,11 @@
  */
 
 import type { ClusterBus, ClusterMessage } from '@absolutejs/sync/engine';
+import {
+	recordSyncFailure,
+	recordSyncProblem,
+	recordSyncSuccess
+} from '@absolutejs/sync/health';
 
 /**
  * Minimal Redis publisher contract. Both `ioredis` and `node-redis` v4
@@ -133,8 +138,12 @@ export type RedisChannelBus<Message> = {
 	) => Promise<() => Promise<void>>;
 };
 
+/* Recorded for `sync_bus` in @absolutejs/sync/health. A cluster bus's
+ * publishes are recorded by the engine that calls them; a channel bus has no
+ * engine around it, so it records its own. */
 const createRedisBus = <Message>(
-	options: CreateRedisClusterBusOptions
+	options: CreateRedisClusterBusOptions,
+	recordPublish: boolean
 ): RedisChannelBus<Message> => {
 	const channel = options.channel ?? 'absolutejs_sync_cluster';
 	const onError =
@@ -161,8 +170,11 @@ const createRedisBus = <Message>(
 					counters.totalSubscribersReached += result;
 				}
 				counters.published += 1;
+				if (recordPublish) recordSyncSuccess('bus', 'redis.publish');
 			} catch (error) {
 				counters.publishErrors += 1;
+				if (recordPublish)
+					recordSyncFailure('bus', 'redis.publish', error);
 				throw error;
 			}
 		},
@@ -170,24 +182,47 @@ const createRedisBus = <Message>(
 			onMessage: (message: Message) => void
 		): Promise<() => Promise<void>> => {
 			const listener = (raw: string): void => {
+				let parsed: Message;
 				try {
-					const parsed = JSON.parse(raw) as Message;
-					counters.received += 1;
+					parsed = JSON.parse(raw) as Message;
+				} catch (error) {
+					// A peer published something this bus can't read.
+					counters.subscribeErrors += 1;
+					recordSyncProblem('bus', 'redis.receive', 'invalid');
+					onError(error);
+					return;
+				}
+				counters.received += 1;
+				recordSyncSuccess('bus', 'redis.receive');
+				try {
 					onMessage(parsed);
 				} catch (error) {
+					// The message arrived but couldn't be applied here.
 					counters.subscribeErrors += 1;
+					recordSyncFailure('bus', 'redis.deliver', error);
 					onError(error);
 				}
 			};
-			return options.subscriber.subscribe(channel, listener);
+			try {
+				const unsubscribe = await options.subscriber.subscribe(
+					channel,
+					listener
+				);
+				recordSyncSuccess('bus', 'redis.subscribe');
+				return unsubscribe;
+			} catch (error) {
+				counters.subscribeErrors += 1;
+				recordSyncFailure('bus', 'redis.subscribe', error);
+				throw error;
+			}
 		}
 	};
 };
 
 export const createRedisChannelBus = <Message>(
 	options: CreateRedisClusterBusOptions
-): RedisChannelBus<Message> => createRedisBus<Message>(options);
+): RedisChannelBus<Message> => createRedisBus<Message>(options, true);
 
 export const createRedisClusterBus = (
 	options: CreateRedisClusterBusOptions
-): RedisClusterBus => createRedisBus<ClusterMessage>(options);
+): RedisClusterBus => createRedisBus<ClusterMessage>(options, false);

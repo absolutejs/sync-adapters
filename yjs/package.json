@@ -29,6 +29,7 @@
 		"multiplayer"
 	],
 	"scripts": {
+		"check:package": "bun run typecheck && bun run test && bun run build && absolute-changelog check",
 		"build": "rm -rf dist && bun build src/index.ts src/manifest.ts --outdir dist --sourcemap --target=bun --external @absolutejs/sync --external yjs && tsc --project tsconfig.build.json && absolute-manifest emit",
 		"test": "bun test",
 		"typecheck": "tsc --noEmit",
@@ -46,7 +47,7 @@
 	},
 	"devDependencies": {
 		"@absolutejs/changelog": "^0.10.0",
-		"@absolutejs/sync": "4.0.0",
+		"@absolutejs/sync": "4.4.1",
 		"@types/bun": "1.3.14",
 		"prettier": "3.5.3",
 		"typescript": "5.8.3"
