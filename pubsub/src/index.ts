@@ -1,5 +1,32 @@
 import type { ChangeSource } from '@absolutejs/sync/engine';
+import {
+	recordSyncFailure,
+	recordSyncSuccess,
+	syncFailure,
+	type SyncFailureKind
+} from '@absolutejs/sync/health';
 import type { Message, Subscription } from '@google-cloud/pubsub';
+
+/* Pub/Sub's streaming pull reports gRPC status codes as numbers, which no
+ * text match reads: say what each means for `sync_source_reads`. */
+const GRPC_KINDS: Readonly<Record<number, SyncFailureKind>> = {
+	4: 'timeout', // DEADLINE_EXCEEDED
+	5: 'schema', // NOT_FOUND: the subscription or topic doesn't exist
+	7: 'permission', // PERMISSION_DENIED
+	8: 'busy', // RESOURCE_EXHAUSTED
+	9: 'rejected', // FAILED_PRECONDITION
+	14: 'down', // UNAVAILABLE
+	16: 'credentials' // UNAUTHENTICATED
+};
+
+const streamFailure = (error: unknown) => {
+	const code =
+		error instanceof Object ? Number(Reflect.get(error, 'code')) : NaN;
+	const kind = GRPC_KINDS[code];
+	return kind === undefined
+		? error
+		: syncFailure(kind, 'Pub/Sub streaming pull failed', { cause: error });
+};
 
 /** Host-owned SDK subscription, configured with bounded flow control.
  * The host supplies credentials, subscription identity, and durable processing.
@@ -36,11 +63,18 @@ export const createPubSubReaction = (
 			/* Diagnostics cannot prevent nack/drain. */
 		}
 	};
+	// Recorded for `sync_source_reads`, so a stream that can't read (refused
+	// credentials, a missing subscription) shows even without an onError.
+	const onStreamError = (error: unknown) => {
+		recordSyncFailure('source', 'pubsub.stream', streamFailure(error));
+		report(error);
+	};
 	const onMessage = (message: Message) => {
 		if (!running) {
 			message.nack();
 			return;
 		}
+		recordSyncSuccess('source', 'pubsub.stream');
 		const work = (async () => {
 			try {
 				await options.process({
@@ -50,7 +84,9 @@ export const createPubSubReaction = (
 					publishTime: message.publishTime
 				});
 				message.ack();
+				recordSyncSuccess('source', 'pubsub.process');
 			} catch (error) {
+				recordSyncFailure('source', 'pubsub.process', error);
 				report(error);
 				try {
 					message.nack();
@@ -70,7 +106,7 @@ export const createPubSubReaction = (
 				);
 			if (running) return;
 			running = true;
-			options.subscription.on('error', report);
+			options.subscription.on('error', onStreamError);
 			options.subscription.on('message', onMessage);
 		},
 		stop() {
@@ -84,7 +120,7 @@ export const createPubSubReaction = (
 					if (options.closeOnStop !== false)
 						await options.subscription.close();
 				} finally {
-					options.subscription.removeListener('error', report);
+					options.subscription.removeListener('error', onStreamError);
 				}
 			})();
 			return stopping;

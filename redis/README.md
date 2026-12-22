@@ -115,6 +115,18 @@ Returns `ClusterBus & { metrics() }`. Pass to `engine.connectCluster(bus)`.
 }
 ```
 
+## Health checks
+
+With `@absolutejs/sync` 4.4 or later, the bus records into `sync_bus` from
+`@absolutejs/sync/health`:
+
+- subscribing (`redis.subscribe`; a refused password is `credentials`);
+- received messages (`redis.receive`; a payload it can't read is `invalid`);
+- your handler throwing (`redis.deliver`).
+
+A channel bus also records its publishes (`redis.publish`). A cluster bus leaves
+publishes to the engine, which records each one.
+
 ## License
 
 Apache 2.0. Tier B substrate-adjacent under the

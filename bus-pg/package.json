@@ -1,6 +1,6 @@
 {
 	"name": "@absolutejs/sync-bus-pg",
-	"version": "0.2.8",
+	"version": "0.3.0",
 	"description": "Typed Postgres LISTEN/NOTIFY channel and @absolutejs/sync cluster bus — horizontal scale without standing up Redis",
 	"repository": {
 		"type": "git",
@@ -29,7 +29,8 @@
 		"horizontal-scale"
 	],
 	"scripts": {
-		"build": "rm -rf dist && bun build src/index.ts src/manifest.ts --outdir dist --sourcemap --target=bun --external @absolutejs/sync --external postgres && tsc --project tsconfig.build.json && absolute-manifest emit",
+		"check:package": "bun run typecheck && bun run test && bun run build && absolute-changelog check",
+		"build": "rm -rf dist && bun build src/index.ts src/manifest.ts --outdir dist --sourcemap --target=bun --external @absolutejs/sync --external '@absolutejs/sync/*' --external postgres && tsc --project tsconfig.build.json && absolute-manifest emit",
 		"test": "bun test",
 		"typecheck": "tsc --noEmit",
 		"format": "prettier --write \"./**/*.{ts,json,md}\"",
@@ -37,12 +38,12 @@
 		"prepublishOnly": "bunx absolute-changelog check"
 	},
 	"peerDependencies": {
-		"@absolutejs/sync": ">=2.11.0 <5",
+		"@absolutejs/sync": ">=4.4.0 <5",
 		"postgres": ">=3.4.9 <4"
 	},
 	"devDependencies": {
 		"@absolutejs/changelog": "^0.10.0",
-		"@absolutejs/sync": "4.0.0",
+		"@absolutejs/sync": "4.4.1",
 		"@types/bun": "1.3.14",
 		"postgres": "3.4.9",
 		"prettier": "3.5.3",

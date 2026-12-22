@@ -6,6 +6,27 @@
 			"changes": [
 				{
 					"kind": "changed",
+					"summary": "Peer @absolutejs/sync >=4.4.0 <5 (was >=2.11.0), for the health recorders",
+					"symbols": [
+						"createRedisClusterBus"
+					]
+				},
+				{
+					"kind": "added",
+					"summary": "Records into sync_bus (@absolutejs/sync 4.4+): subscribing (a refused password is credentials), received messages (unreadable payloads are invalid) and handler failures; a channel bus also records its publishes, a cluster bus leaves them to the engine. A refused subscribe now counts in subscribeErrors",
+					"symbols": [
+						"createRedisClusterBus",
+						"createRedisChannelBus"
+					]
+				}
+			],
+			"date": "2026-12-22",
+			"version": "0.2.0"
+		},
+		{
+			"changes": [
+				{
+					"kind": "changed",
 					"summary": "Declare required bus clients and optional transport settings for Doctor."
 				}
 			],

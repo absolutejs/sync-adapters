@@ -41,3 +41,14 @@ and SDK network policy remain host concerns; message data never grants authority
 Database writes reach UI collections through the usual Sync database source.
 
 License: Apache-2.0, matching the Sync adapter repository.
+
+## Health checks
+
+With `@absolutejs/sync` 4.4 or later, the reaction records into
+`sync_source_reads` from `@absolutejs/sync/health`, even without an `onError`:
+
+- the stream (`pubsub.stream`), with gRPC status codes read as kinds:
+  UNAUTHENTICATED is `credentials`, PERMISSION_DENIED is `permission`,
+  NOT_FOUND (a missing subscription) is `schema`, UNAVAILABLE is `down`,
+  RESOURCE_EXHAUSTED is `busy`, DEADLINE_EXCEEDED is `timeout`;
+- each message's processing (`pubsub.process`).

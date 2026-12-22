@@ -76,6 +76,22 @@ publish/receive counters. Monitoring starts with the first subscription and
 stops with the last unsubscribe. Set `listenerHealth: false` only when another
 owner calls `probeListener()` on its own cadence.
 
+### Health checks
+
+With `@absolutejs/sync` 4.4 or later, the bus records into `sync_bus` from
+`@absolutejs/sync/health`:
+
+- subscribing (`pg.subscribe`);
+- the listener self-probe (`pg.listener`: a timeout when the probe never comes
+  back, or why sending it failed);
+- received messages (`pg.receive`: a payload it can't read is `invalid`, a
+  spill row already vacuumed is `expired`);
+- your handler throwing (`pg.deliver`);
+- vacuum (`pg.vacuum`).
+
+A channel bus also records its publishes (`pg.publish`). A cluster bus leaves
+publishes to the engine, which records each one.
+
 ## Vacuum
 
 Oversized messages spill to `sync_cluster_spill`. Rows aren't auto-deleted on consume (every listener on the channel needs to read them, including the publisher's own listener which fetches but doesn't double-apply via the engine's `origin` filter). Sweep periodically:
