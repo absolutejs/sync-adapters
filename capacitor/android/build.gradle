@@ -4,25 +4,26 @@ ext {
 
 buildscript {
     repositories { google(); mavenCentral() }
-    dependencies { classpath 'com.android.tools.build:gradle:8.7.2' }
+    dependencies { classpath 'com.android.tools.build:gradle:8.13.0' }
 }
 
 apply plugin: 'com.android.library'
 
 android {
     namespace "js.absolute.sync"
-    compileSdk project.hasProperty('compileSdkVersion') ? rootProject.ext.compileSdkVersion : 35
+    compileSdk project.hasProperty('compileSdkVersion') ? rootProject.ext.compileSdkVersion : 36
     defaultConfig {
         minSdk project.hasProperty('minSdkVersion') ? rootProject.ext.minSdkVersion : 24
-        targetSdk project.hasProperty('targetSdkVersion') ? rootProject.ext.targetSdkVersion : 35
+        targetSdk project.hasProperty('targetSdkVersion') ? rootProject.ext.targetSdkVersion : 36
         versionCode 1
-        versionName "0.3.0"
+        versionName "0.10.0"
     }
 }
 
 repositories { google(); mavenCentral() }
 
 dependencies {
+    implementation 'org.mozilla:rhino:1.7.15.1'
     implementation project(':capacitor-android')
     implementation project(':absolutejs-devices-capacitor')
     implementation 'androidx.work:work-runtime:2.10.1'

@@ -32,7 +32,7 @@
 			},
 			{
 				"name": "@absolutejs/sync",
-				"range": ">=2.29.0 <5"
+				"range": ">=4.7.1 <5"
 			},
 			{
 				"name": "@capacitor/core",

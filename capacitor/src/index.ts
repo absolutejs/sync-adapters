@@ -1,4 +1,9 @@
 import {
+	runHeadlessSync,
+	type RunHeadlessSyncOptions,
+	type SyncSession
+} from '@absolutejs/sync/client';
+import {
 	CapacitorSQLite,
 	SQLiteConnection,
 	type SQLiteDBConnection
@@ -144,11 +149,28 @@ export type AbsoluteBackgroundSyncPlugin = {
 export const AbsoluteBackgroundSync =
 	registerPlugin<AbsoluteBackgroundSyncPlugin>('AbsoluteBackgroundSync');
 
-/** Configure the managed scheduler. Auth credentials remain in the native vault. */
-export const configureCapacitorBackgroundSync = (
-	options: CapacitorBackgroundSyncConfig,
-	plugin: AbsoluteBackgroundSyncPlugin = AbsoluteBackgroundSync
-) => plugin.configure(options);
+/** @deprecated Clear legacy schedules on upgrade and use runCapacitorSyncWorker. */
+export const configureCapacitorBackgroundSync = async (
+	_options: CapacitorBackgroundSyncConfig,
+	_plugin: AbsoluteBackgroundSyncPlugin = AbsoluteBackgroundSync
+): Promise<void> => {
+	throw new Error('A managed Sync session is required.');
+};
+
+export const runCapacitorSyncWorker = ({
+	session,
+	...options
+}: Omit<
+	RunHeadlessSyncOptions,
+	'session' | 'namespace' | 'store' | 'synthetic'
+> & { session: SyncSession }) =>
+	runHeadlessSync({
+		...options,
+		session,
+		store: session.store,
+		namespace: session.namespace,
+		synthetic: undefined
+	});
 
 export type CapacitorSyncSqliteConnection = Pick<
 	SQLiteDBConnection,
