@@ -1,6 +1,6 @@
 Pod::Spec.new do |s|
   s.name = 'AbsoluteSyncCapacitor'
-  s.version = '0.3.0'
+  s.version = '0.10.0'
   s.summary = 'Durable foreground and background Sync for AbsoluteJS Capacitor apps.'
   s.license = 'Apache-2.0'
   s.homepage = 'https://github.com/absolutejs/sync-adapters'

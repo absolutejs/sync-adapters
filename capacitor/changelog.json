@@ -5,6 +5,28 @@
 		{
 			"changes": [
 				{
+					"kind": "breaking",
+					"migration": {
+						"manual": true,
+						"instruction": "Stop legacy schedules, quarantine old namespaces, provision native device credentials and migrate the server to verified Sync 4.7.1 batch leases."
+					},
+					"summary": "Bind native pulls, durable mutation retries and broker authorization to protected Sync sessions.",
+					"symbols": [
+						"configureCapacitorBackgroundSync",
+						"runCapacitorSyncWorker",
+						"AbsoluteBackgroundSync",
+						"createNativeSyncBroker",
+						"NativeGrant",
+						"NativeBrokerOptions"
+					]
+				}
+			],
+			"date": "2026-12-23",
+			"version": "0.10.0"
+		},
+		{
+			"changes": [
+				{
 					"kind": "added",
 					"summary": "Expose a contract 2 package manifest for discovery by developers, agent catalogs and Doctor."
 				}

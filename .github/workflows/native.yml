@@ -1,0 +1,42 @@
+name: Native Sync
+on:
+  push:
+    branches: [managed-mobile, main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - run: |
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          cd capacitor
+          npm install --prefix "$RUNNER_TEMP/android" --ignore-scripts --legacy-peer-deps @capacitor/android@8.5.0 @absolutejs/devices-capacitor@0.8.2
+          cd "$RUNNER_TEMP/android"
+          cp -r "$GITHUB_WORKSPACE/capacitor/android" sync
+          cp -r "$GITHUB_WORKSPACE/capacitor/native" native
+          cat >settings.gradle <<'GRADLE'
+          include ':capacitor-android', ':absolutejs-devices-capacitor', ':sync'
+          project(':capacitor-android').projectDir=file("node_modules/@capacitor/android/capacitor")
+          project(':absolutejs-devices-capacitor').projectDir=file("node_modules/@absolutejs/devices-capacitor/android")
+          GRADLE
+          echo 'android.useAndroidX=true' >gradle.properties
+          echo 'org.gradle.jvmargs=-Xmx2g' >>gradle.properties
+          mkdir wrapper
+          echo >wrapper/settings.gradle
+          gradle -p wrapper wrapper --gradle-version 8.14.3
+          wrapper/gradlew :sync:testDebugUnitTest :sync:assembleDebug
+  ios:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - run: |
+          npm install --prefix "$RUNNER_TEMP/native" --ignore-scripts --legacy-peer-deps @absolutejs/devices-capacitor@0.8.2
+          cp -r "$RUNNER_TEMP/native/node_modules/@absolutejs/devices-capacitor" devices-capacitor
+          cd capacitor
+          xcodebuild -scheme AbsoluteSyncCapacitor -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
+          swiftc ios/Sources/AbsoluteSyncCapacitor/NativeProtocol.swift native/main.swift -o "$RUNNER_TEMP/sync-check"
+          "$RUNNER_TEMP/sync-check"

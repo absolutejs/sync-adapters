@@ -24,6 +24,7 @@ let package = Package(
             name: "AbsoluteSyncCapacitor",
             dependencies: [
                 .product(name: "Capacitor", package: "capacitor-swift-pm"),
+                .product(name: "Cordova", package: "capacitor-swift-pm"),
                 .product(name: "AbsoluteDevicesCapacitor", package: "AbsoluteDevicesCapacitor")
             ],
             path: "ios/Sources/AbsoluteSyncCapacitor",

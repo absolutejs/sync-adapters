@@ -3,63 +3,27 @@
 Native persistence and lifecycle wiring for `@absolutejs/sync` applications
 running in Capacitor. It stores confirmed rows, cursors, installation identity,
 and the durable mutation outbox in one principal-partitioned SQLite database.
-It also exposes namespace-scoped collection discovery so finite native workers
-can resume safe `id`-keyed pulls without application-authored worker code.
 
-AbsoluteJS provisions this automatically when Mobile, Sync, and Auth are enabled.
-Version 0.9.3 adds peer support tested against `@absolutejs/devices@0.7.0`
-and `@absolutejs/devices-capacitor@0.8.0`, while retaining the earlier declared
-peer ranges. Intermediate Devices release lines are not newly certified by this
-change. Keep the application and this adapter on one compatible Devices pair;
-do not use package-manager overrides to hide an incompatible peer range.
+## Cutover to Sync 4.7
 
-Direct Capacitor applications can opt in explicitly:
+Stop all previous writers, including suspended app versions and scheduled jobs. Disable the old endpoint before switching. Run quarantineSyncNamespace for each legacy namespace under offline review with evidence of stopped workers. Clear cached rows and retain protected pending work. Verify completion or no effect independently with reviewSyncOperation. Only verified no effect permits reissue with fresh approval and a new operation ID.
+
+Open a fresh opaque namespace per verified login. Pass tenant, actor, account, permissionRevision and sessionId from the authenticated host, a read lease of at most 24 hours, an AbortSignal and live verify checks. Use session.store for managed access. Use the same session identity across workers and derive sessionKey and durableMutations.scope independently from server credentials. Default to review unless the server atomically retains exact receipts for the entire retry window.
+
+Await session.logout() on account change, signal every runtime and revoke server credentials. An offline runtime needs the host signal or lease expiry to notice remote revocation. Keep keys available for protected review. Never restore a retired namespace. Generated clients using only a namespace need migration before this upgrade.
+
+## Foreground and background work
+
+Use runCapacitorSyncWorker while JavaScript is available. Native scheduling and enrollment are described below.
 
 ```ts
-import { createSyncClient } from '@absolutejs/sync/client';
-import { lifecycle, network } from '@absolutejs/devices';
-import {
-	createCapacitorSyncLocalStore,
-	createCapacitorSyncProtection,
-	installCapacitorSyncLifecycle
-} from '@absolutejs/sync-capacitor';
-
-const client = createSyncClient({
-	url: 'wss://app.example.com/sync/ws',
-	durable: {
-		store: createCapacitorSyncLocalStore({
-			protection: createCapacitorSyncProtection()
-		}),
-		namespace: authenticatedPrincipalNamespace
-	}
-});
-
-const removeLifecycle = await installCapacitorSyncLifecycle({
-	client,
-	lifecycle,
-	network
-});
+import { createSyncClient, openSyncSession } from '@absolutejs/sync/client'
+import { createCapacitorSyncLocalStore, createCapacitorSyncProtection, runCapacitorSyncWorker } from '@absolutejs/sync-capacitor'
+const store = createCapacitorSyncLocalStore({protection:createCapacitorSyncProtection()})
+const session = await openSyncSession({store,namespace,identity,verify,signal,readUntil})
+const client = createSyncClient({url,socketTicket,durable:{session,namespace,store:session.store}})
+await runCapacitorSyncWorker({session, endpoint, headers})
 ```
-
-Resume and restored-connectivity events refresh the Auth-backed socket and ask
-the client to flush within a finite ten-second budget. Explicitly retryable
-failures obey the client's delivery ceiling; conflicts and permanent failures
-remain in the principal's dead-letter partition for explicit remediation rather
-than replaying forever.
-
-Generated mutation conflict policies are captured inside each encrypted outbox
-record. The TypeScript foreground/headless runner and the Android WorkManager or
-iOS BGProcessingTask runner therefore make the same bounded decision: manual
-conflicts become dead letters, `server-wins` discards the rejected local intent,
-and `client-wins` retries the unchanged operation ID up to its declared ceiling.
-An explicit argument-changing rebase is left to the foreground remediation API
-and creates a new traceable intent.
-
-The namespace must come from a verified Auth principal, never from an untrusted
-route or form value. AbsoluteJS derives an opaque namespace from the verified
-issuer, public client ID, and subject. Signing out locks that partition by
-removing it from the active runtime; it does not silently destroy offline data.
-Signing back in as the same verified principal unlocks the same partition.
 
 ## Installed-data upgrades
 
@@ -119,48 +83,6 @@ per-principal byte ceiling. Pending mutations are never evicted. When protected
 data declares a memory-only fallback, browsers without an audited key provider
 remain usable without writing that data to disk.
 
-## Managed native background Sync
-
-AbsoluteJS also configures `AbsoluteBackgroundSync` when the application uses
-both `@absolutejs/auth` and `@absolutejs/sync`. The native worker is deliberately
-finite: Android WorkManager or iOS `BGProcessingTask` wakes it, it refreshes a
-short-lived access token, pushes a bounded durable outbox batch, pulls the
-foreground client's persisted collection descriptors, commits the response to
-the same SQLite database, and exits. Foreground/resume Sync remains the
-correctness path because neither operating system guarantees when background
-work will run.
-
-The worker does not run application JavaScript and does not expose Capacitor
-APIs to a background WebView. Its credential and network boundary is fixed:
-
-- the OAuth refresh token is read from the shared native Keychain/Keystore
-  vault and sent only to the issuer-advertised HTTPS token endpoint;
-- the resulting bearer token, mutation arguments, and collection parameters
-  are sent only to the configured same-origin AbsoluteJS endpoint;
-- redirects fail closed, and response bodies are bounded before parsing;
-- a rotated refresh token is written back to the vault, while returned Sync
-  data is written only to the principal's SQLite partition.
-
-Direct Capacitor applications can configure the worker after resolving a
-verified principal:
-
-```ts
-import { configureCapacitorBackgroundSync } from '@absolutejs/sync-capacitor';
-
-await configureCapacitorBackgroundSync({
-	issuer: 'https://app.example.com',
-	clientId: 'mobile-public-client',
-	endpoint: 'https://app.example.com/__absolute/sync/background',
-	namespace: authenticatedPrincipalNamespace
-});
-```
-
-Call `AbsoluteBackgroundSync.clear()` on sign-out. On iOS, register
-`AbsoluteBackgroundSyncPlugin.registerBackgroundTask()` during application
-launch and list `<bundle-id>.absolutejs.background-sync` in
-`BGTaskSchedulerPermittedIdentifiers`; the AbsoluteJS mobile CLI owns those
-generated regions. Android scheduling is registered by the plugin.
-
 ## Platform notes
 
 - AbsoluteJS protects record payloads with AES-256-GCM rather than claiming the
@@ -171,11 +93,16 @@ generated regions. Android scheduling is registered by the plugin.
   `@absolutejs/sync/client`; they do not need the plugin's WASM/web component.
 - The adapter serializes transactions so an app cannot overlap two explicit
   transactions on the same Capacitor connection.
-- The native iOS worker currently targets the SQLite plugin's default Documents
-  location. Applications that override `CapacitorSQLite.iosDatabaseLocation`
-  must keep foreground and background database locations aligned before
-  enabling managed background Sync.
 
 ## License
 
 Apache-2.0.
+## Native-only delivery
+
+Use Sync 4.7.1 or later in the 4.x line. Retire legacy jobs with AbsoluteBackgroundSync.clear(). The old plugin API cannot configure the new sender. Provision ManagedSyncWorker.install only in trusted native code, once per verified login or lease renewal. Pass the HTTPS origin (lowercase DNS host, no path or port), namespace, exact syncSessionKey string, readUntil in Unix milliseconds, durable receipt retry approval and a dedicated device credential. Android also takes the Context first. Use the default database and createCapacitorSyncProtection. The credential is an opaque 24–2048 character token stored in the Devices vault, separate from interactive Auth. Never copy it to a WebView.
+
+Android uses WorkManager. On iOS call ManagedSyncWorker.register() before launch completes, enable background processing and add <bundle-id>.absolutejs.managed-sync to BGTaskSchedulerPermittedIdentifiers. Both operating systems choose wake times. Resume foreground Sync on launch. Revoke the device credential server-side, call ManagedSyncWorker.clear() and await session.logout() on logout. Renew enrollment before readUntil, capped at 24 hours.
+
+Mount createNativeSyncBroker from @absolutejs/sync-capacitor/server on the two POST paths /sync/native/lease and /sync/native/send at the configured origin. Authenticate a current device credential and resolve the five verified identity fields. Implement issue with an unpredictable opaque token and durable storage of NativeGrant. Implement consume with an atomic delete returning the unexpired grant. Apply no logging of credentials or bodies, enforce rate limits and reject anonymous traffic. authorize must check live permission for every mutation and pull on both calls. dispatch receives the verified identity and original JSON for Sync's authenticated v2 endpoint. Keep sessionKey, durableMutations.scope and receipt persistence active there. The grant digest covers origin and exact body bytes. Lifetime is 30 seconds. Every retry needs a new grant.
+
+The native engines execute packaged rules without loading page code. Each scan allows 512 entries per table and 4 MiB of encrypted records combined. Larger stores need foreground handling. Each wake sends up to 20 mutations and 20 complete id-keyed snapshots with a 1 MiB HTTP limit. It checks the session marker and claims before sending and committing. Only exact retry-enabled claims may resume after 60 seconds, up to five attempts. Other unresolved outcomes are held on the next eligible wake. Use reviewed recovery for held work. Native background changes become visible on foreground reload. Run the Native Sync workflow on the candidate before merging a release.
