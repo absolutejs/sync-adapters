@@ -49,7 +49,7 @@ test('a channel bus records publish, subscribe and receive', async () => {
 
 test('a cluster bus leaves publishes to the engine', async () => {
 	const redis = fakeRedis();
-	const bus = createRedisClusterBus(redis);
+	const bus = createRedisClusterBus({ ...redis, syntheticCluster: true });
 	await bus.subscribe(() => {});
 	await bus.publish({
 		changes: [],

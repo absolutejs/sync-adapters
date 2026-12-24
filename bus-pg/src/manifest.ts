@@ -12,7 +12,7 @@ export const manifest = defineManifest<PostgresClusterBusOptions>()({
 		accent: '#336791',
 		category: 'sync',
 		description:
-			'Postgres `LISTEN/NOTIFY` `ClusterBus` for `@absolutejs/sync` — horizontal scale across server instances without standing up Redis. Small batches ride the NOTIFY payload inline; oversized ones spill to a durable `sync_cluster_spill` table (auto-created, pruned via `bus.vacuum()`). `bus.listenerHealth()` self-probes the dedicated LISTEN connection while cumulative `bus.metrics()` counters surface fan-out health.',
+			'Postgres wakeups and probes for Sync 4.10. Use a protected transactional journal for replay. Keep generic channels separate.',
 		docsUrl: 'https://github.com/absolutejs/sync-adapters/tree/main/bus-pg',
 		name: '@absolutejs/sync-bus-pg',
 		tagline: 'Scale live updates across servers with your Postgres.'

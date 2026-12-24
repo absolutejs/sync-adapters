@@ -5,6 +5,24 @@
 		{
 			"changes": [
 				{
+					"kind": "breaking",
+					"migration": {
+						"manual": true,
+						"instruction": "Upgrade to Sync 4.10 and connect an engine with a transactional journal on an isolated channel. Direct rows require explicit offline fixtures."
+					},
+					"summary": "Restrict live Redis clusters to wakeups and diagnostic probes and fence disconnected listeners.",
+					"symbols": [
+						"createRedisClusterBus",
+						"CreateRedisClusterBusOptions"
+					]
+				}
+			],
+			"date": "2026-12-23",
+			"version": "0.3.0"
+		},
+		{
+			"changes": [
+				{
 					"kind": "changed",
 					"summary": "Peer @absolutejs/sync >=4.4.0 <5 (was >=2.11.0), for the health recorders",
 					"symbols": [

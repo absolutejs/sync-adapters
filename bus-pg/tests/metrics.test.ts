@@ -69,6 +69,7 @@ describe('PostgresClusterBus.metrics() — 0.1.2', () => {
 	test('tracks listener connection, reconnect, probe, and unsubscribe lifecycle', async () => {
 		const mock = makeMockSql();
 		const bus = createPostgresClusterBus({
+			syntheticCluster: true,
 			listenerHealth: false,
 			sql: mock.sql
 		});
@@ -110,6 +111,7 @@ describe('PostgresClusterBus.metrics() — 0.1.2', () => {
 		const mock = makeMockSql();
 		const errors: unknown[] = [];
 		const bus = createPostgresClusterBus({
+			syntheticCluster: true,
 			listenerHealth: {
 				probeIntervalMs: 60_000,
 				probeTimeoutMs: 5
@@ -134,7 +136,7 @@ describe('PostgresClusterBus.metrics() — 0.1.2', () => {
 
 	test('starts with zeroed counters', () => {
 		const { sql } = makeMockSql();
-		const bus = createPostgresClusterBus({ sql });
+		const bus = createPostgresClusterBus({ syntheticCluster: true, sql });
 		expect(bus.metrics()).toEqual({
 			published: 0,
 			publishedInline: 0,
@@ -150,7 +152,7 @@ describe('PostgresClusterBus.metrics() — 0.1.2', () => {
 
 	test('inline publish bumps publishedInline + published', async () => {
 		const { sql } = makeMockSql();
-		const bus = createPostgresClusterBus({ sql });
+		const bus = createPostgresClusterBus({ syntheticCluster: true, sql });
 		await bus.publish({
 			changes: [],
 			origin: 'engine-A',
@@ -164,7 +166,11 @@ describe('PostgresClusterBus.metrics() — 0.1.2', () => {
 
 	test('spill publish bumps publishedSpilled + published', async () => {
 		const { sql } = makeMockSql();
-		const bus = createPostgresClusterBus({ sql, spill: 'always' });
+		const bus = createPostgresClusterBus({
+			syntheticCluster: true,
+			sql,
+			spill: 'always'
+		});
 		await bus.publish({
 			changes: [],
 			origin: 'engine-A',
@@ -178,7 +184,10 @@ describe('PostgresClusterBus.metrics() — 0.1.2', () => {
 
 	test('received counter bumps for inline + spill deliveries', async () => {
 		const mock = makeMockSql();
-		const bus = createPostgresClusterBus({ sql: mock.sql });
+		const bus = createPostgresClusterBus({
+			syntheticCluster: true,
+			sql: mock.sql
+		});
 		await bus.subscribe(() => {});
 
 		mock.deliver(
@@ -202,6 +211,7 @@ describe('PostgresClusterBus.metrics() — 0.1.2', () => {
 	test('spillFetched bumps on successful spill delivery', async () => {
 		const mock = makeMockSql();
 		const bus = createPostgresClusterBus({
+			syntheticCluster: true,
 			sql: mock.sql,
 			spill: 'always'
 		});
@@ -230,6 +240,7 @@ describe('PostgresClusterBus.metrics() — 0.1.2', () => {
 		const mock = makeMockSql();
 		let lastError: unknown;
 		const bus = createPostgresClusterBus({
+			syntheticCluster: true,
 			onError: (error) => {
 				lastError = error;
 			},
@@ -250,6 +261,7 @@ describe('PostgresClusterBus.metrics() — 0.1.2', () => {
 	test('vacuum() bumps spillVacuumed by the deleted-row count', async () => {
 		const mock = makeMockSql();
 		const bus = createPostgresClusterBus({
+			syntheticCluster: true,
 			sql: mock.sql,
 			spill: 'always'
 		});
@@ -265,7 +277,11 @@ describe('PostgresClusterBus.metrics() — 0.1.2', () => {
 
 	test('publishErrors bumps when publish() throws (e.g. spill:never overflow)', async () => {
 		const { sql } = makeMockSql();
-		const bus = createPostgresClusterBus({ sql, spill: 'never' });
+		const bus = createPostgresClusterBus({
+			syntheticCluster: true,
+			sql,
+			spill: 'never'
+		});
 		// Build an oversized message — title alone exceeds the inline budget.
 		const huge = 'x'.repeat(8000);
 		await expect(
@@ -303,6 +319,7 @@ test('concurrent schema creation retries once and a failed initialization can re
 		listen: async () => ({ unlisten: async () => {} })
 	};
 	const bus = createPostgresClusterBus({
+		syntheticCluster: true,
 		sql: sql as unknown as Parameters<
 			typeof createPostgresClusterBus
 		>[0]['sql'],

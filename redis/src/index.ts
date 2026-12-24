@@ -1,48 +1,4 @@
-/**
- * @absolutejs/sync-bus-redis — Redis pub/sub `ClusterBus` for
- * `@absolutejs/sync`. Cross-instance fan-out via PUBLISH/SUBSCRIBE.
- *
- * **Why Redis (vs the `sync-bus-pg` sibling).**
- *
- *   - **No payload cap.** Postgres `NOTIFY` is capped at 8000 bytes,
- *     forcing `sync-bus-pg` into a spill-table dance for large batches.
- *     Redis PUBLISH has no equivalent limit — JSON straight through.
- *   - **Lower latency at fan-out.** Redis pub/sub is in-memory; PG
- *     `LISTEN/NOTIFY` rides the WAL replication path. For multi-shard
- *     fan-out (10+ subscribers), Redis is typically faster.
- *   - **Better geo-replication story.** Redis Cluster / Redis
- *     Enterprise / managed Redis (ElastiCache, Memorystore, Upstash)
- *     all geo-replicate natively. Postgres logical replication is
- *     possible but heavier ops.
- *
- * **Why NOT Redis (when to use `sync-bus-pg` instead).**
- *
- *   - **At-most-once delivery.** Redis pub/sub does NOT durably store
- *     messages. A subscriber that's disconnected when a message fires
- *     misses it. If you need a durable cluster bus for replay across
- *     shard reboot, use `sync-bus-pg` (which has the spill table) and
- *     pair with `engine.exportChangeLog()` / `importChangeLog()` for
- *     post-reboot resume.
- *   - **Already have Postgres in your stack.** Adding Redis just for
- *     the cluster bus is a new dependency to operate.
- *
- * **Client compatibility.**
- *
- * The adapter takes a narrow interface (`publisher.publish(channel,
- * message)` and `subscriber.subscribe(channel, listener)`) so it works
- * with any 2026-era Redis client:
- *
- *   - `ioredis`: `const redis = new Redis(url); const sub = redis.duplicate();`
- *   - `node-redis` v4+: `const client = createClient({ url }); const sub = client.duplicate();`
- *
- * Each pub/sub-using consumer needs TWO connections — one for
- * publishing (your existing client), one for subscribing (a duplicate
- * dedicated to the subscription, because Redis prohibits other
- * commands on a subscribed connection). Pass both to
- * `createRedisClusterBus({ publisher, subscriber })`.
- *
- * See `README.md` for `ioredis` and `node-redis` adapter snippets.
- */
+/** Sync 4.10 live clusters use journal wakeups and diagnostic probes only. Generic channels remain independent. */
 
 import type { ClusterBus, ClusterMessage } from '@absolutejs/sync/engine';
 import {
@@ -83,6 +39,8 @@ export type RedisSubscriber = {
 };
 
 export type CreateRedisClusterBusOptions = {
+	/** Direct row transport for isolated offline fixtures only. */
+	syntheticCluster?: true;
 	/** The Redis client used for `publish()` calls. */
 	publisher: RedisPublisher;
 	/** The Redis subscriber. MUST be a dedicated connection (a
@@ -145,6 +103,42 @@ const createRedisBus = <Message>(
 	options: CreateRedisClusterBusOptions,
 	recordPublish: boolean
 ): RedisChannelBus<Message> => {
+	const liveCluster = !recordPublish && options.syntheticCluster !== true;
+	const checked = (value: Message): Message => {
+		if (!liveCluster) return value;
+		const input = value as unknown as ClusterMessage;
+		const valid = (s: unknown) =>
+			typeof s === 'string' && s.trim() !== '' && s.length <= 256;
+		if (
+			!input ||
+			!valid(input.origin) ||
+			!Array.isArray(input.changes) ||
+			input.changes.length !== 0 ||
+			Object.keys(input).some(
+				(k) => !['origin', 'changes', 'probe'].includes(k)
+			)
+		)
+			throw Error('Expected a journal wakeup');
+		const p = input.probe;
+		if (p === undefined)
+			return { origin: input.origin, changes: [] } as Message;
+		if (
+			!p ||
+			!['request', 'reply'].includes(p.type) ||
+			![p.id, p.sender, p.runtime].every(valid)
+		)
+			throw Error('Invalid cluster probe');
+		return {
+			origin: input.origin,
+			changes: [],
+			probe: {
+				type: p.type,
+				id: p.id,
+				sender: p.sender,
+				runtime: p.runtime
+			}
+		} as Message;
+	};
 	const channel = options.channel ?? 'absolutejs_sync_cluster';
 	const onError =
 		options.onError ?? ((error) => console.warn('[sync-bus-redis]', error));
@@ -161,7 +155,7 @@ const createRedisBus = <Message>(
 		metrics: () => ({ ...counters }),
 		publish: async (message: Message): Promise<void> => {
 			try {
-				const serialized = JSON.stringify(message);
+				const serialized = JSON.stringify(checked(message));
 				const result = await options.publisher.publish(
 					channel,
 					serialized
@@ -181,7 +175,9 @@ const createRedisBus = <Message>(
 		subscribe: async (
 			onMessage: (message: Message) => void
 		): Promise<() => Promise<void>> => {
+			let active = true;
 			const listener = (raw: string): void => {
+				if (!active) return;
 				let parsed: Message;
 				try {
 					parsed = JSON.parse(raw) as Message;
@@ -195,7 +191,7 @@ const createRedisBus = <Message>(
 				counters.received += 1;
 				recordSyncSuccess('bus', 'redis.receive');
 				try {
-					onMessage(parsed);
+					onMessage(checked(parsed));
 				} catch (error) {
 					// The message arrived but couldn't be applied here.
 					counters.subscribeErrors += 1;
@@ -209,7 +205,11 @@ const createRedisBus = <Message>(
 					listener
 				);
 				recordSyncSuccess('bus', 'redis.subscribe');
-				return unsubscribe;
+				return async () => {
+					if (!active) return;
+					active = false;
+					await unsubscribe();
+				};
 			} catch (error) {
 				counters.subscribeErrors += 1;
 				recordSyncFailure('bus', 'redis.subscribe', error);

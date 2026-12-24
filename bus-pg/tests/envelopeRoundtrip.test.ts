@@ -47,7 +47,7 @@ describe('envelope roundtrip — originVersion (sync 1.17.0+)', () => {
 	test('originVersion is preserved through publish + decode', async () => {
 		const captured: Captured = {};
 		const sql = makeMockSql(captured);
-		const bus = createPostgresClusterBus({ sql });
+		const bus = createPostgresClusterBus({ syntheticCluster: true, sql });
 
 		const message: ClusterMessage = {
 			changes: [
@@ -73,7 +73,7 @@ describe('envelope roundtrip — originVersion (sync 1.17.0+)', () => {
 	test('omitted originVersion (pre-1.17 callers) is left undefined', async () => {
 		const captured: Captured = {};
 		const sql = makeMockSql(captured);
-		const bus = createPostgresClusterBus({ sql });
+		const bus = createPostgresClusterBus({ syntheticCluster: true, sql });
 
 		const message: ClusterMessage = {
 			changes: [
@@ -92,7 +92,7 @@ describe('envelope roundtrip — originVersion (sync 1.17.0+)', () => {
 	test('default channel used when none passed', async () => {
 		const captured: Captured = {};
 		const sql = makeMockSql(captured);
-		const bus = createPostgresClusterBus({ sql });
+		const bus = createPostgresClusterBus({ syntheticCluster: true, sql });
 
 		await bus.publish({
 			changes: [],
@@ -106,6 +106,7 @@ describe('envelope roundtrip — originVersion (sync 1.17.0+)', () => {
 		const captured: Captured = {};
 		const sql = makeMockSql(captured);
 		const bus = createPostgresClusterBus({
+			syntheticCluster: true,
 			channel: 'demo:tenants',
 			sql
 		});
@@ -139,4 +140,27 @@ describe('typed channel bus', () => {
 		expect(captured.ddlCalls).toBeUndefined();
 		await unsubscribe();
 	});
+});
+
+test('journal wakeup never spills and direct rows fail before publish', async () => {
+	const captured: Captured = {};
+	const bus = createPostgresClusterBus({
+		sql: makeMockSql(captured),
+		spill: 'always'
+	});
+	await expect(
+		bus.publish({
+			origin: 'x',
+			changes: [
+				{ table: 'items', change: { op: 'insert', row: { id: 1 } } }
+			]
+		}) as Promise<void>
+	).rejects.toThrow('wakeup');
+	expect(captured.payload).toBeUndefined();
+	await bus.publish({ origin: 'x', changes: [] });
+	expect(JSON.parse(captured.payload!)).toEqual({
+		kind: 'inline',
+		message: { origin: 'x', changes: [] }
+	});
+	expect(captured.ddlCalls).toBeUndefined();
 });
