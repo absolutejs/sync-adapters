@@ -39,7 +39,7 @@ type Task = { id: number; title: string };
 
 const wireEngine = () => {
 	const store = new Map<number, Task>();
-	const engine = createSyncEngine();
+	const engine = createSyncEngine({ syntheticCluster: true });
 	engine.registerReader('tasks', { all: () => [...store.values()] });
 	engine.registerWriter<Task>('tasks', {
 		delete: (row) => {
@@ -86,7 +86,11 @@ describe('PostgresClusterBus — real PG LISTEN/NOTIFY end-to-end', () => {
 		const channel = `sync_bus_pg_test_${Date.now()}_${Math.random()
 			.toString(36)
 			.slice(2, 8)}`;
-		const bus = createPostgresClusterBus({ sql, channel });
+		const bus = createPostgresClusterBus({
+			syntheticCluster: true,
+			sql,
+			channel
+		});
 
 		const { engine: a } = wireEngine();
 		const { engine: b } = wireEngine();
@@ -130,7 +134,11 @@ describe('PostgresClusterBus — real PG LISTEN/NOTIFY end-to-end', () => {
 		const channel = `sync_bus_pg_test_${Date.now()}_${Math.random()
 			.toString(36)
 			.slice(2, 8)}`;
-		const bus = createPostgresClusterBus({ sql, channel });
+		const bus = createPostgresClusterBus({
+			syntheticCluster: true,
+			sql,
+			channel
+		});
 		const { engine: a } = wireEngine();
 		const disconnect = await a.connectCluster(bus);
 
@@ -160,7 +168,11 @@ describe('PostgresClusterBus — real PG LISTEN/NOTIFY end-to-end', () => {
 		const channel = `sync_bus_pg_test_${Date.now()}_${Math.random()
 			.toString(36)
 			.slice(2, 8)}`;
-		const bus = createPostgresClusterBus({ sql, channel });
+		const bus = createPostgresClusterBus({
+			syntheticCluster: true,
+			sql,
+			channel
+		});
 		const { engine: a } = wireEngine();
 		const { engine: b } = wireEngine();
 		await a.connectCluster(bus);
@@ -196,7 +208,11 @@ describe('PostgresClusterBus — real PG LISTEN/NOTIFY end-to-end', () => {
 		const channel = `sync_bus_pg_test_${Date.now()}_${Math.random()
 			.toString(36)
 			.slice(2, 8)}`;
-		const bus = createPostgresClusterBus({ sql, channel });
+		const bus = createPostgresClusterBus({
+			syntheticCluster: true,
+			sql,
+			channel
+		});
 		const { engine: a } = wireEngine();
 		await a.connectCluster(bus);
 
@@ -220,7 +236,11 @@ describe('PostgresClusterBus — real PG LISTEN/NOTIFY end-to-end', () => {
 		const channel = `sync_bus_pg_test_${Date.now()}_${Math.random()
 			.toString(36)
 			.slice(2, 8)}`;
-		const bus = createPostgresClusterBus({ sql, channel });
+		const bus = createPostgresClusterBus({
+			syntheticCluster: true,
+			sql,
+			channel
+		});
 		const { engine: a } = wireEngine();
 		const { engine: b } = wireEngine();
 		await a.connectCluster(bus);
@@ -246,4 +266,115 @@ describe('PostgresClusterBus — real PG LISTEN/NOTIFY end-to-end', () => {
 
 		expect(onB.diffs.length).toBe(beforeCount);
 	});
+});
+
+test('journal wakeup crosses a live notification channel', async () => {
+	const bus = createPostgresClusterBus({
+		sql,
+		channel: 'live_' + crypto.randomUUID().replaceAll('-', '')
+	});
+	const seen = Promise.withResolvers<unknown>();
+	const off = await bus.subscribe((m) => seen.resolve(m));
+	try {
+		const wake = { origin: 'a', changes: [] };
+		await bus.publish(wake);
+		expect(await seen.promise).toEqual(wake);
+	} finally {
+		await off();
+	}
+});
+
+test('two managed engines refetch committed rows and close an idle peer through the journal', async () => {
+	const { createPostgresChangeJournal, postgresChangeJournalMigration } =
+		await import('@absolutejs/sync/postgres');
+	const schema = 'journal_' + crypto.randomUUID().replaceAll('-', '');
+	const stop: (() => Promise<void>)[] = [];
+	await sql.unsafe('CREATE SCHEMA ' + schema);
+	try {
+		type Tx = postgres.TransactionSql;
+		const db = {
+			transaction: <T>(fn: (tx: Tx) => Promise<T>) =>
+				sql.begin(async (tx) => {
+					await tx.unsafe('SET LOCAL search_path TO ' + schema);
+					return fn(tx);
+				}) as Promise<T>,
+			query: async (tx: Tx, q: string, params: unknown[]) =>
+				Array.from(await tx.unsafe(q, params as string[]))
+		};
+		await db.transaction(async (tx) => {
+			await tx.unsafe(postgresChangeJournalMigration);
+			await tx.unsafe('CREATE TABLE items(id integer PRIMARY KEY)');
+		});
+		const vault = new Map<string, string>();
+		const journal = createPostgresChangeJournal(db, {
+			tenant: 't',
+			stream: 's',
+			codec: {
+				seal: async (plain) => {
+					const key = crypto.randomUUID();
+					vault.set(key, plain);
+					return key;
+				},
+				open: async (key) => vault.get(key)!
+			}
+		});
+		const make = (instanceId: string) =>
+			createSyncEngine({
+				journal,
+				journalPollMs: 30000,
+				journalTenant: () => 't',
+				instanceId,
+				sessionKey: () => 'session',
+				authorizeSession: () => true
+			});
+		const a = make('a'),
+			b = make('b');
+		for (const engine of [a, b]) {
+			const bus = createPostgresClusterBus({ sql, channel: schema });
+			stop.push(await engine.connectCluster(bus));
+		}
+		b.register(
+			defineCollection({
+				name: 'items',
+				hydrate: () =>
+					db.transaction(async (tx) =>
+						Array.from(
+							await tx<{ id: number }[]>`SELECT * FROM items`
+						)
+					),
+				key: (r: { id: number }) => r.id,
+				match: () => true
+			})
+		);
+		const seen = Promise.withResolvers<unknown>(),
+			end = Promise.withResolvers<void>();
+		await b.subscribe({
+			collection: 'items',
+			params: undefined,
+			ctx: {},
+			sessionKey: 'session',
+			onDiff: (d) => seen.resolve(d.added),
+			onReactiveEnd: () => end.resolve()
+		});
+		await db.transaction(async (tx) => {
+			await tx.unsafe('INSERT INTO items VALUES(1)');
+			await journal.append(tx, {
+				changes: [
+					{ table: 'items', change: { op: 'insert', row: { id: 1 } } }
+				],
+				invalidations: []
+			});
+		});
+		a.wakeJournal();
+		expect(await seen.promise).toEqual([{ id: 1 }]);
+		await db.transaction((tx) =>
+			journal.append(tx, { changes: [], invalidations: ['session'] })
+		);
+		a.wakeJournal();
+		await end.promise;
+		expect(b.subscriptionCount()).toBe(0);
+	} finally {
+		for (const close of stop) await close();
+		await sql.unsafe('DROP SCHEMA ' + schema + ' CASCADE');
+	}
 });

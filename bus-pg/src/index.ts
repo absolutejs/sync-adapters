@@ -1,32 +1,4 @@
-/**
- * Postgres LISTEN/NOTIFY cluster bus for `@absolutejs/sync` — horizontal scale
- * across instances without standing up Redis. Implements the
- * {@link import('@absolutejs/sync/engine').ClusterBus} contract: an instance
- * publishes its committed changes; peers subscribed via `LISTEN <channel>`
- * receive them (filtering out their own by `origin`).
- *
- * The 8000-byte NOTIFY payload limit is the only sharp edge. Small batches go
- * inline as JSON; oversized batches spill into a `sync_cluster_spill` table
- * and the notification carries a pointer (`{ spill: <row-id> }`) the receiver
- * uses to fetch + delete the row.
- *
- * **Cross-instance resume (sync 1.17.0+):** the bus envelope carries
- * `originVersion` end-to-end, so a client that reconnects to a DIFFERENT
- * instance gets a catch-up diff from that instance's log of peer-broadcasted
- * changes — no fresh snapshot, no sticky sessions required. Pair with a
- * stable `SyncEngineOptions.instanceId` per shard so the resume cursor
- * survives shard restarts.
- *
- * Caveats inherited from the engine seam:
- *   - Best-effort delivery. NOTIFY can be lost if the listener connection
- *     drops mid-stream; the spill table is durable but the inline path isn't.
- *     For at-most-once semantics that suffices (every instance also has its
- *     own change log for resume); for at-least-once cross-instance, run the
- *     bus with `spill: 'always'` (every message round-trips through the table).
- *   - With sync < 1.17.0, `originVersion` is undefined on the wire — receiving
- *     instances log peer changes at version 0, which means any cross-instance
- *     resume falls back to a fresh snapshot. Bump to sync 1.17.0+ to enable.
- */
+/** Sync 4.10 live clusters use journal wakeups and diagnostic probes only. Generic channels remain independent. */
 import { randomUUID } from 'node:crypto';
 import type { ClusterBus, ClusterMessage } from '@absolutejs/sync/engine';
 import {
@@ -52,6 +24,8 @@ const SPILL_TABLE_DDL = `
 `;
 
 export type PostgresClusterBusOptions = {
+	/** Direct row transport for isolated offline fixtures only. */
+	syntheticCluster?: true;
 	/**
 	 * The `postgres` (https://github.com/porsager/postgres) client. We need
 	 * both a regular SQL connection (for publish + spill fetch) and the
@@ -219,8 +193,44 @@ const createPostgresBus = <Message>(
 	options: PostgresClusterBusOptions,
 	recordPublish: boolean
 ): PostgresChannelBus<Message> => {
+	const liveCluster = !recordPublish && options.syntheticCluster !== true;
+	const checked = (value: Message): Message => {
+		if (!liveCluster) return value;
+		const input = value as unknown as ClusterMessage;
+		const valid = (s: unknown) =>
+			typeof s === 'string' && s.trim() !== '' && s.length <= 256;
+		if (
+			!input ||
+			!valid(input.origin) ||
+			!Array.isArray(input.changes) ||
+			input.changes.length !== 0 ||
+			Object.keys(input).some(
+				(k) => !['origin', 'changes', 'probe'].includes(k)
+			)
+		)
+			throw Error('Expected a journal wakeup');
+		const p = input.probe;
+		if (p === undefined)
+			return { origin: input.origin, changes: [] } as Message;
+		if (
+			!p ||
+			!['request', 'reply'].includes(p.type) ||
+			![p.id, p.sender, p.runtime].every(valid)
+		)
+			throw Error('Invalid cluster probe');
+		return {
+			origin: input.origin,
+			changes: [],
+			probe: {
+				type: p.type,
+				id: p.id,
+				sender: p.sender,
+				runtime: p.runtime
+			}
+		} as Message;
+	};
 	const channel = options.channel ?? 'absolutejs_sync_cluster';
-	const spillMode = options.spill ?? 'overflow';
+	const spillMode = liveCluster ? 'never' : (options.spill ?? 'overflow');
 	const listenerHealthConfig =
 		options.listenerHealth === false
 			? null
@@ -406,6 +416,7 @@ const createPostgresBus = <Message>(
 
 	const publish = async (message: Message): Promise<void> => {
 		try {
+			message = checked(message);
 			const inline = JSON.stringify({
 				kind: 'inline',
 				message
@@ -466,12 +477,13 @@ const createPostgresBus = <Message>(
 	): Promise<() => Promise<void>> => {
 		listener.activeSubscriptions += 1;
 		listener.state = 'connecting';
+		let subscribed = true;
 		let connectionConfirmations = 0;
 		// The message arrived but couldn't be applied here: recorded apart from
 		// the bus itself failing.
 		const deliver = (message: Message) => {
 			try {
-				onMessage(message);
+				if (subscribed) onMessage(checked(message));
 			} catch (error) {
 				recordSyncFailure('bus', 'pg.deliver', error);
 				onError(error);
@@ -515,7 +527,10 @@ const createPostgresBus = <Message>(
 
 								return;
 							}
-							// kind === 'spill' — fetch the row.
+							if (liveCluster)
+								throw Error(
+									'Unexpected spill on journal channel'
+								); // kind === 'spill' — fetch the row.
 							await ensureSpill();
 							const rows = await sql<
 								{ message: Message | string }[]
@@ -583,7 +598,6 @@ const createPostgresBus = <Message>(
 		recordSyncSuccess('bus', 'pg.subscribe');
 		startListenerMonitor();
 
-		let subscribed = true;
 		return async () => {
 			if (!subscribed) return;
 			subscribed = false;

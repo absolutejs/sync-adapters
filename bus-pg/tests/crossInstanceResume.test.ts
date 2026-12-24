@@ -34,7 +34,7 @@ type Task = { id: number; title: string };
 
 const wireEngine = (instanceId: string) => {
 	const store = new Map<number, Task>();
-	const engine = createSyncEngine({ instanceId });
+	const engine = createSyncEngine({ syntheticCluster: true, instanceId });
 	engine.registerReader('tasks', { all: () => [...store.values()] });
 	engine.registerWriter<Task>('tasks', {
 		delete: (row) => {
@@ -78,7 +78,11 @@ describe('cross-instance resume — sync 1.17.0+ over sync-bus-pg', () => {
 		const channel = `xinst_${Date.now()}_${Math.random()
 			.toString(36)
 			.slice(2, 8)}`;
-		const bus = createPostgresClusterBus({ sql, channel });
+		const bus = createPostgresClusterBus({
+			syntheticCluster: true,
+			sql,
+			channel
+		});
 
 		const { engine: a } = wireEngine('engine-A');
 		const { engine: b } = wireEngine('engine-B');
@@ -132,7 +136,11 @@ describe('cross-instance resume — sync 1.17.0+ over sync-bus-pg', () => {
 		const channel = `xinst_${Date.now()}_${Math.random()
 			.toString(36)
 			.slice(2, 8)}`;
-		const bus = createPostgresClusterBus({ sql, channel });
+		const bus = createPostgresClusterBus({
+			syntheticCluster: true,
+			sql,
+			channel
+		});
 
 		const { engine: a } = wireEngine('engine-A');
 		const { engine: b } = wireEngine('engine-B');
@@ -187,7 +195,11 @@ describe('cross-instance resume — sync 1.17.0+ over sync-bus-pg', () => {
 		const channel = `xinst_${Date.now()}_${Math.random()
 			.toString(36)
 			.slice(2, 8)}`;
-		const bus = createPostgresClusterBus({ sql, channel });
+		const bus = createPostgresClusterBus({
+			syntheticCluster: true,
+			sql,
+			channel
+		});
 
 		const { engine: a } = wireEngine('engine-A');
 		const { engine: b } = wireEngine('engine-B');

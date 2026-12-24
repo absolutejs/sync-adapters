@@ -12,7 +12,7 @@ export const manifest = defineManifest<CreateRedisClusterBusOptions>()({
 		accent: '#d82c20',
 		category: 'sync',
 		description:
-			'Redis pub/sub `ClusterBus` for `@absolutejs/sync` — cross-instance fan-out via PUBLISH/SUBSCRIBE. No payload cap and lower fan-out latency than the Postgres sibling, at the cost of at-most-once delivery (a disconnected subscriber misses messages — use `@absolutejs/sync-bus-pg` when you need the durable spill table). Works with any Redis client (ioredis, node-redis) through a narrow publisher/subscriber interface.',
+			'Redis wakeups and probes for Sync 4.10. Use a protected transactional journal for replay. Keep generic channels separate.',
 		docsUrl: 'https://github.com/absolutejs/sync-adapters/tree/main/redis',
 		name: '@absolutejs/sync-bus-redis',
 		tagline: 'Scale live updates across servers with Redis.'

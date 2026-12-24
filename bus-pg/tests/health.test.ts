@@ -47,6 +47,7 @@ describe('sync-bus-pg records sync_bus', () => {
 	test('a cluster bus leaves publishes to the engine', async () => {
 		const channel = `health_${crypto.randomUUID().replaceAll('-', '')}`;
 		const bus = createPostgresClusterBus({
+			syntheticCluster: true,
 			channel,
 			listenerHealth: false,
 			sql

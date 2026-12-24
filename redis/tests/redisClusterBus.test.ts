@@ -73,6 +73,7 @@ describe('createRedisClusterBus — publish / subscribe round-trip', () => {
 	test('a message published reaches the subscriber as a ClusterMessage', async () => {
 		const mock = makeMockRedis();
 		const bus = createRedisClusterBus({
+			syntheticCluster: true,
 			publisher: mock.publisher,
 			subscriber: mock.subscriber
 		});
@@ -90,6 +91,7 @@ describe('createRedisClusterBus — publish / subscribe round-trip', () => {
 	test('originVersion roundtrips end-to-end (1.17.0 cross-instance cursor)', async () => {
 		const mock = makeMockRedis();
 		const bus = createRedisClusterBus({
+			syntheticCluster: true,
 			publisher: mock.publisher,
 			subscriber: mock.subscriber
 		});
@@ -108,6 +110,7 @@ describe('createRedisClusterBus — publish / subscribe round-trip', () => {
 	test('pre-1.17.0 senders (no originVersion) preserve as undefined', async () => {
 		const mock = makeMockRedis();
 		const bus = createRedisClusterBus({
+			syntheticCluster: true,
 			publisher: mock.publisher,
 			subscriber: mock.subscriber
 		});
@@ -122,6 +125,7 @@ describe('createRedisClusterBus — publish / subscribe round-trip', () => {
 	test('two engines on same channel each receive their peer broadcasts', async () => {
 		const mock = makeMockRedis();
 		const bus = createRedisClusterBus({
+			syntheticCluster: true,
 			publisher: mock.publisher,
 			subscriber: mock.subscriber
 		});
@@ -141,11 +145,13 @@ describe('createRedisClusterBus — publish / subscribe round-trip', () => {
 	test('custom channel isolates two buses on the same Redis', async () => {
 		const mock = makeMockRedis();
 		const busA = createRedisClusterBus({
+			syntheticCluster: true,
 			channel: 'tenant_A',
 			publisher: mock.publisher,
 			subscriber: mock.subscriber
 		});
 		const busB = createRedisClusterBus({
+			syntheticCluster: true,
 			channel: 'tenant_B',
 			publisher: mock.publisher,
 			subscriber: mock.subscriber
@@ -164,6 +170,7 @@ describe('metrics()', () => {
 	test('starts zeroed', () => {
 		const mock = makeMockRedis();
 		const bus = createRedisClusterBus({
+			syntheticCluster: true,
 			publisher: mock.publisher,
 			subscriber: mock.subscriber
 		});
@@ -179,6 +186,7 @@ describe('metrics()', () => {
 	test('published + received bump per round-trip', async () => {
 		const mock = makeMockRedis();
 		const bus = createRedisClusterBus({
+			syntheticCluster: true,
 			publisher: mock.publisher,
 			subscriber: mock.subscriber
 		});
@@ -194,6 +202,7 @@ describe('metrics()', () => {
 		const mock = makeMockRedis();
 		mock.setSubscribersToReport(5);
 		const bus = createRedisClusterBus({
+			syntheticCluster: true,
 			publisher: mock.publisher,
 			subscriber: mock.subscriber
 		});
@@ -210,12 +219,11 @@ describe('metrics()', () => {
 		};
 		const mock = makeMockRedis();
 		const bus = createRedisClusterBus({
+			syntheticCluster: true,
 			publisher,
 			subscriber: mock.subscriber
 		});
-		await expect(bus.publish(sampleMessage)).rejects.toThrow(
-			'redis down'
-		);
+		await expect(bus.publish(sampleMessage)).rejects.toThrow('redis down');
 		expect(bus.metrics().publishErrors).toBe(1);
 		expect(bus.metrics().published).toBe(0);
 	});
@@ -230,6 +238,7 @@ describe('metrics()', () => {
 		};
 		const errors: unknown[] = [];
 		const bus = createRedisClusterBus({
+			syntheticCluster: true,
 			onError: (error) => {
 				errors.push(error);
 			},
@@ -249,6 +258,7 @@ describe('unsubscribe lifecycle', () => {
 	test('the returned function detaches the listener', async () => {
 		const mock = makeMockRedis();
 		const bus = createRedisClusterBus({
+			syntheticCluster: true,
 			publisher: mock.publisher,
 			subscriber: mock.subscriber
 		});
@@ -259,4 +269,21 @@ describe('unsubscribe lifecycle', () => {
 		await bus.publish(sampleMessage);
 		expect(received).toHaveLength(1);
 	});
+});
+
+test('live wakeups reject legacy rows and ignore disconnected listeners', async () => {
+	const mock = makeMockRedis();
+	const bus = createRedisClusterBus({ ...mock, onError: () => {} });
+	const got: ClusterMessage[] = [];
+	const off = await bus.subscribe((m) => got.push(m));
+	await expect(bus.publish(sampleMessage) as Promise<void>).rejects.toThrow(
+		'wakeup'
+	);
+	const listener = mock.subs[0]!.listener;
+	listener(JSON.stringify(sampleMessage));
+	const wake = { origin: 'a', changes: [] };
+	await bus.publish(wake);
+	await off();
+	listener(JSON.stringify(wake));
+	expect(got).toEqual([wake]);
 });

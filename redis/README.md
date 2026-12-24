@@ -1,27 +1,8 @@
 # @absolutejs/sync-bus-redis
 
-Redis pub/sub `ClusterBus` for
-[@absolutejs/sync](https://github.com/absolutejs/sync). Sibling to
-[`@absolutejs/sync-bus-pg`](../bus-pg) — same `ClusterBus` contract,
-different transport.
+## Journal migration
 
-**Docs:** [absolutejs.com/documentation/cluster-bus-overview#redis-adapter](https://absolutejs.com/documentation/cluster-bus-overview#redis-adapter)
-
-## When to use Redis vs Postgres
-
-| Concern | `sync-bus-redis` | `sync-bus-pg` |
-|---|---|---|
-| Payload size | No cap — JSON through | 8KB NOTIFY cap (spill-table fallback) |
-| Fan-out latency at 10+ subscribers | In-memory, low | WAL-replicated, higher |
-| Geo-replication | Native (Redis Cluster, ElastiCache, Memorystore, Upstash) | Heavy ops (PG logical replication) |
-| Delivery semantics | At-most-once (no message retention) | At-most-once (NOTIFY) + spill rows for oversized |
-| Already in your stack? | If yes → win-win | If yes → win-win |
-
-**The headline tradeoff.** Redis is in-memory pub/sub — a subscriber
-that's disconnected when a message fires misses it. For
-cross-instance resume past shard reboot, pair with
-`engine.exportChangeLog()` / `importChangeLog()` (sync 1.19.0+)
-regardless of which bus you use.
+Use Sync 4.10 or later in the 4.x line. Stop old writers, switch to an isolated channel and follow the [journal cutover](https://github.com/absolutejs/sync#transactional-clusters-in-410). Pass journal, journalTenant, sessionKey and authorizeSession to each engine and use durableMutations for writes. The cluster adapter accepts empty wakeups and bounded diagnostic probes only. Never put personal data in an instance ID. Use syntheticCluster on both engine and adapter only for offline legacy tests. Generic channel buses retain their existing payload API.
 
 ## Install
 
@@ -61,7 +42,7 @@ const subscriber = {
 };
 
 const bus = createRedisClusterBus({ publisher, subscriber });
-const engine = createSyncEngine({ instanceId: 'shard-A' });
+const engine = createSyncEngine({journal,journalTenant,sessionKey,authorizeSession,durableMutations,instanceId:'shard-A'});
 await engine.connectCluster(bus);
 ```
 
