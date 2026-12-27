@@ -217,6 +217,17 @@ test('a database that is down when the first page opens is tried again', async (
 	await until(() => live.status().listening, 'listening once it is back');
 }, 20_000);
 
+test('a quiet page stays connected on a server with default settings', async () => {
+	const { live } = start();
+	const app = live.route({ mayWatch: (topics) => topics });
+	const server = Bun.serve({ fetch: app.fetch, port: 0 });
+	servers.push(server);
+	const page = await follow(server.url.origin, 'notes:ann');
+	await Bun.sleep(13_000);
+	await live.changed('notes:ann');
+	await until(() => page.heard.length > 0, 'a change after a quiet spell');
+}, 20_000);
+
 test('a topic nobody could follow is reported, not thrown', async () => {
 	const { errors, live } = start();
 	await live.changed('notes:*');

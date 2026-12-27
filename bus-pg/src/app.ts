@@ -20,6 +20,9 @@ const RETRY_MS = 1_000;
 const MAX_RETRY_MS = 30_000;
 const IDLE_CONNECTION_SECONDS = 20;
 const CONNECT_TIMEOUT_SECONDS = 10;
+/* Bun.serve closes a connection that is quiet for 10 seconds unless told
+ * otherwise, and every reconnect has the page ask for its data again. */
+const HEARTBEAT_MS = 5_000;
 
 export type AppLiveOptions = {
 	/** The app's own database: a pooled address is fine. */
@@ -224,6 +227,7 @@ export const createAppLive = ({
 		path = '/api/live'
 	}: AppLiveRouteOptions): ReturnType<typeof sync> =>
 		sync({
+			heartbeatMs: HEARTBEAT_MS,
 			hub,
 			path,
 			resolveTopics: async (context) => {
