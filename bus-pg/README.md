@@ -18,7 +18,13 @@ import { createSyncEngine } from '@absolutejs/sync/engine';
 import { createPostgresClusterBus } from '@absolutejs/sync-bus-pg';
 
 const sql = postgres(process.env.DATABASE_URL!);
-const engine = createSyncEngine({journal,journalTenant,sessionKey,authorizeSession,durableMutations});
+const engine = createSyncEngine({
+	journal,
+	journalTenant,
+	sessionKey,
+	authorizeSession,
+	durableMutations
+});
 // ...registerReader/Writer/Reactive/Mutation as usual...
 
 const bus = createPostgresClusterBus({ sql });
@@ -26,6 +32,46 @@ await engine.connectCluster(bus);
 ```
 
 Every instance of your Elysia app does the same. A mutation committed on instance A now fans out to subscribers on B/C/... via Postgres `pg_notify`.
+
+## Live pages for an app
+
+`createAppLive` tells open pages that something changed, on every server the app runs on. A signal carries a topic and no data: the page asks for the data again through the app's own routes, which check who is asking.
+
+```ts
+import { createAppLive } from '@absolutejs/sync-bus-pg/app';
+
+const live = createAppLive({ connectionString: process.env.DATABASE_URL! });
+
+app.use(
+	live.route({
+		// Return only the topics this person may see.
+		mayWatch: async (topics, { cookies }) => {
+			const user = await signedInUser(cookies);
+			return topics.filter((topic) => topic === `notes:${user?.id}`);
+		}
+	})
+);
+
+// After the change is saved, never inside the transaction:
+await live.changed(`notes:${user.id}`);
+```
+
+```ts
+import { createSyncSubscriber } from '@absolutejs/sync/client';
+
+createSyncSubscriber({
+	onEvent: refetchNotes, // also on every (re)connect, which is when to catch up
+	shared: true,
+	topics: [`notes:${user.id}`],
+	url: '/api/live'
+});
+```
+
+- It connects a listener when the first page opens and closes it 30 seconds after the last one leaves, so a database that sleeps when unused still does.
+- After a lost connection every open page is told to look again.
+- `changed` never throws: the change is already saved. Failures go to `onError` and the `sync_bus` health check.
+- `LISTEN` needs a direct connection. Neon's is worked out from a pooled address; for another pooler pass `listenConnectionString`.
+- Permission is checked when a page connects. A page that stays open after access ends still hears that something changed, and gets nothing when it asks for the data.
 
 ## Options
 

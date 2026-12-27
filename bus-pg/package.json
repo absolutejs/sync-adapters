@@ -1,6 +1,6 @@
 {
 	"name": "@absolutejs/sync-bus-pg",
-	"version": "0.4.0",
+	"version": "0.5.0",
 	"description": "Typed Postgres LISTEN/NOTIFY channel and @absolutejs/sync cluster bus — horizontal scale without standing up Redis",
 	"repository": {
 		"type": "git",
@@ -30,9 +30,9 @@
 	],
 	"scripts": {
 		"check:package": "bun run typecheck && bun run test && bun run build && absolute-changelog check",
-		"build": "rm -rf dist && bun build src/index.ts src/manifest.ts --outdir dist --sourcemap --target=bun --external @absolutejs/sync --external '@absolutejs/sync/*' --external postgres && tsc --project tsconfig.build.json && absolute-manifest emit",
+		"build": "rm -rf dist && bun build src/index.ts src/app.ts src/manifest.ts --outdir dist --sourcemap --target=bun --external @absolutejs/sync --external '@absolutejs/sync/*' --external postgres && tsc --project tsconfig.build.json && absolute-manifest emit",
 		"test": "bun test tests/envelopeRoundtrip.test.ts tests/healthUnit.test.ts tests/manifest-typebox.test.ts tests/metrics.test.ts",
-		"test:integration": "bun test tests/crossInstanceResume.test.ts tests/health.test.ts tests/postgresClusterBus.test.ts",
+		"test:integration": "bun test tests/app.test.ts tests/crossInstanceResume.test.ts tests/health.test.ts tests/postgresClusterBus.test.ts",
 		"typecheck": "tsc --noEmit",
 		"format": "prettier --write \"./**/*.{ts,json,md}\"",
 		"release": "bun run format && bun run build && bun publish",
@@ -55,6 +55,11 @@
 			"types": "./dist/index.d.ts",
 			"import": "./dist/index.js",
 			"default": "./dist/index.js"
+		},
+		"./app": {
+			"types": "./dist/app.d.ts",
+			"import": "./dist/app.js",
+			"default": "./dist/app.js"
 		},
 		"./manifest": {
 			"types": "./dist/manifest.d.ts",
