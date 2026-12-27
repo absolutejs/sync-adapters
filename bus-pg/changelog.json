@@ -5,10 +5,23 @@
 		{
 			"changes": [
 				{
+					"kind": "added",
+					"summary": "createAppLive in @absolutejs/sync-bus-pg/app tells an app's open pages that something changed, on every server: a topic and no data, permission checked per topic, a listener only while a page is open, and every page looks again after a lost connection.",
+					"symbols": [
+						"createAppLive"
+					]
+				}
+			],
+			"date": "2026-12-27",
+			"version": "0.5.0"
+		},
+		{
+			"changes": [
+				{
 					"kind": "breaking",
 					"migration": {
-						"manual": true,
-						"instruction": "Upgrade to Sync 4.10 and connect an engine with a transactional journal on an isolated channel. Direct rows require explicit offline fixtures."
+						"instruction": "Upgrade to Sync 4.10 and connect an engine with a transactional journal on an isolated channel. Direct rows require explicit offline fixtures.",
+						"manual": true
 					},
 					"summary": "Restrict live PostgreSQL clusters to wakeups and diagnostic probes without spill reads.",
 					"symbols": [
