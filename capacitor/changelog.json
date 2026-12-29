@@ -5,10 +5,20 @@
 		{
 			"changes": [
 				{
+					"kind": "added",
+					"summary": "Ship offline sync-capacitor diagnostics through the ./diagnostics export for Doctor 0.147.0 and later."
+				}
+			],
+			"date": "2026-12-29",
+			"version": "0.10.1"
+		},
+		{
+			"changes": [
+				{
 					"kind": "breaking",
 					"migration": {
-						"manual": true,
-						"instruction": "Stop legacy schedules, quarantine old namespaces, provision native device credentials and migrate the server to verified Sync 4.7.1 batch leases."
+						"instruction": "Stop legacy schedules, quarantine old namespaces, provision native device credentials and migrate the server to verified Sync 4.7.1 batch leases.",
+						"manual": true
 					},
 					"summary": "Bind native pulls, durable mutation retries and broker authorization to protected Sync sessions.",
 					"symbols": [
