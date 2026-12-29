@@ -6,6 +6,16 @@
 			"changes": [
 				{
 					"kind": "added",
+					"summary": "Ship offline sync-bus-pg diagnostics through the ./diagnostics export for Doctor 0.147.0 and later."
+				}
+			],
+			"date": "2026-12-29",
+			"version": "0.5.1"
+		},
+		{
+			"changes": [
+				{
+					"kind": "added",
 					"summary": "createAppLive in @absolutejs/sync-bus-pg/app tells an app's open pages that something changed, on every server: a topic and no data, permission checked per topic, a listener only while a page is open, and every page looks again after a lost connection.",
 					"symbols": [
 						"createAppLive"

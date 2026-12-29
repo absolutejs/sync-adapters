@@ -5,10 +5,20 @@
 		{
 			"changes": [
 				{
+					"kind": "added",
+					"summary": "Ship offline sync-bus-redis diagnostics through the ./diagnostics export for Doctor 0.147.0 and later."
+				}
+			],
+			"date": "2026-12-29",
+			"version": "0.3.1"
+		},
+		{
+			"changes": [
+				{
 					"kind": "breaking",
 					"migration": {
-						"manual": true,
-						"instruction": "Upgrade to Sync 4.10 and connect an engine with a transactional journal on an isolated channel. Direct rows require explicit offline fixtures."
+						"instruction": "Upgrade to Sync 4.10 and connect an engine with a transactional journal on an isolated channel. Direct rows require explicit offline fixtures.",
+						"manual": true
 					},
 					"summary": "Restrict live Redis clusters to wakeups and diagnostic probes and fence disconnected listeners.",
 					"symbols": [

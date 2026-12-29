@@ -1,6 +1,6 @@
 {
 	"name": "@absolutejs/sync-automerge",
-	"version": "0.0.7",
+	"version": "0.0.8",
 	"description": "Automerge-backed collaborative-text CRDT adapter for @absolutejs/sync",
 	"repository": {
 		"type": "git",
@@ -63,15 +63,19 @@
 			"import": "./dist/manifest.js",
 			"default": "./dist/manifest.js"
 		},
-		"./manifest.json": "./dist/manifest.json"
+		"./manifest.json": "./dist/manifest.json",
+		"./diagnostics": "./diagnostics.mjs"
 	},
 	"files": [
 		"CHANGELOG.md",
 		"README.md",
 		"changelog.json",
-		"dist"
+		"dist",
+		"diagnostics.mjs"
 	],
 	"absolutejs": {
-		"manifestContract": 2
+		"manifestContract": 2,
+		"doctorContract": 1,
+		"doctorHostChecks": true
 	}
 }
