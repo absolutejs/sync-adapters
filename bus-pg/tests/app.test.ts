@@ -95,6 +95,35 @@ const start = (extra: Partial<Parameters<typeof createAppLive>[0]> = {}) => {
 
 	return { errors, live, origin: server.url.origin };
 };
+// A read may split an SSE line or a UTF-8 character, or contain several events.
+const topicReader = (heard: string[]) => {
+	const decoder = new TextDecoder();
+	let partial = '';
+	return (chunk: Uint8Array) => {
+		const lines = (partial + decoder.decode(chunk, { stream: true })).split(
+			'\n'
+		);
+		partial = lines.pop()!;
+		for (const line of lines) {
+			if (line.startsWith('data: {'))
+				heard.push(JSON.parse(line.slice(6)).topic);
+		}
+	};
+};
+
+test('live page reader keeps fragmented Unicode topics and coalesced events', () => {
+	const heard: string[] = [];
+	const read = topicReader(heard);
+	const message = new TextEncoder().encode('data: {"topic":"notes:🌱"}\n\n');
+	for (const byte of message) read(Uint8Array.of(byte));
+	read(
+		new TextEncoder().encode(
+			'event: heartbeat\ndata: 123\n\ndata: {"topic":"a"}\n\ndata: {"topic":"b"}\n\n'
+		)
+	);
+	expect(heard).toEqual(['notes:🌱', 'a', 'b']);
+});
+
 const follow = async (origin: string, topics: string, person = 'ann') => {
 	const control = new AbortController();
 	const response = await fetch(
@@ -103,15 +132,12 @@ const follow = async (origin: string, topics: string, person = 'ann') => {
 	);
 	const heard: string[] = [];
 	const read = async () => {
-		const decoder = new TextDecoder();
+		const accept = topicReader(heard);
 		const reader = response.body!.getReader();
 		for (;;) {
 			const { done, value } = await reader.read();
 			if (done) return;
-			for (const [, json] of decoder
-				.decode(value)
-				.matchAll(/^data: (\{.*\})$/gm))
-				heard.push(JSON.parse(json!).topic);
+			accept(value);
 		}
 	};
 	read().catch(() => undefined);
